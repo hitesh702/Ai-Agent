@@ -4,6 +4,7 @@ import {
   handleApiError,
   jsonOk,
   parseJsonBody,
+  parseId,
   requireApiBusiness,
 } from "@/lib/api/http";
 import { prisma } from "@/lib/db";
@@ -27,7 +28,7 @@ async function requireOwnedFollowUp(id: string, businessId: string) {
 /** Cancel a follow-up */
 export async function DELETE(_request: Request, context: Ctx) {
   try {
-    const { id } = await context.params;
+    const id = parseId((await context.params).id);
     const { business } = await requireApiBusiness();
     const existing = await requireOwnedFollowUp(id, business.id);
 
@@ -77,7 +78,7 @@ export async function DELETE(_request: Request, context: Ctx) {
 /** Reschedule a follow-up */
 export async function PATCH(request: Request, context: Ctx) {
   try {
-    const { id } = await context.params;
+    const id = parseId((await context.params).id);
     const { business } = await requireApiBusiness();
     const existing = await requireOwnedFollowUp(id, business.id);
     const body = await parseJsonBody(request, rescheduleSchema);

@@ -4,8 +4,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { ApiError } from "@/lib/api/http";
 import { campaignCreateSchema } from "@/lib/api/schemas";
-import { prisma } from "@/lib/db";
-import { requireSession } from "@/lib/workspace";
+import { requireOwnedBusiness } from "@/lib/workspace";
+import { enforceRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import {
   createCampaign,
   markCampaignReady,
@@ -17,15 +17,6 @@ import {
 import type { CampaignTickResult } from "./queue";
 
 export type FormState = { error?: string; success?: boolean; message?: string };
-
-async function requireOwnedBusiness() {
-  const session = await requireSession();
-  const business = await prisma.business.findFirst({
-    where: { id: session.businessId, ownerId: session.userId },
-  });
-  if (!business) redirect("/login");
-  return business;
-}
 
 function parseCampaignForm(formData: FormData) {
   return campaignCreateSchema.safeParse({
@@ -147,6 +138,7 @@ export async function startCampaignAction(
   const business = await requireOwnedBusiness();
   let state: FormState;
   try {
+    await enforceRateLimit(RATE_LIMITS.startCampaign, business.id);
     state = describeActivation("started", await startCampaign(business.id, campaignId, confirmed));
   } catch (error) {
     return toFormError(error);
@@ -159,6 +151,7 @@ export async function resumeCampaignAction(campaignId: string): Promise<FormStat
   const business = await requireOwnedBusiness();
   let state: FormState;
   try {
+    await enforceRateLimit(RATE_LIMITS.startCampaign, business.id);
     state = describeActivation("resumed", await resumeCampaign(business.id, campaignId));
   } catch (error) {
     return toFormError(error);

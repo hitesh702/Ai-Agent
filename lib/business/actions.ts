@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { requireSession } from "@/lib/workspace";
+import { requireOwnedBusiness } from "@/lib/workspace";
 import { revalidatePath } from "next/cache";
 
 export type BusinessActionState = {
@@ -36,12 +36,7 @@ export async function createBusinessAction(
   _prev: BusinessActionState,
   formData: FormData,
 ): Promise<BusinessActionState> {
-  const session = await requireSession();
-
-  const business = await prisma.business.findFirst({
-    where: { id: session.businessId, ownerId: session.userId },
-  });
-  if (!business) redirect("/login");
+  const business = await requireOwnedBusiness();
 
   const parsed = businessSchema.safeParse({
     name: formData.get("name"),
@@ -67,12 +62,7 @@ export async function updateBusinessAction(
   _prev: BusinessActionState,
   formData: FormData,
 ): Promise<BusinessActionState> {
-  const session = await requireSession();
-
-  const business = await prisma.business.findFirst({
-    where: { id: session.businessId, ownerId: session.userId },
-  });
-  if (!business) redirect("/login");
+  const business = await requireOwnedBusiness();
 
   const parsed = businessSchema.safeParse({
     name: formData.get("name"),

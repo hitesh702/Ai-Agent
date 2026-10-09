@@ -1,5 +1,5 @@
-import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth/session";
+import { findTenantForSession } from "@/lib/auth/tenant";
 import { redirect } from "next/navigation";
 
 export async function requireSession() {
@@ -10,28 +10,24 @@ export async function requireSession() {
   return session;
 }
 
+/** Signed-in user and their business for pages and server actions (redirects to /login otherwise). */
 export async function getCurrentWorkspace() {
   const session = await requireSession();
+  const tenant = await findTenantForSession(session);
 
-  const business = await prisma.business.findFirst({
-    where: {
-      id: session.businessId,
-      ownerId: session.userId,
-    },
-    include: {
-      owner: {
-        select: { id: true, name: true, email: true },
-      },
-    },
-  });
-
-  if (!business) {
-    redirect("/login");
+  if (!tenant) {
+    redirect("/api/auth/session-expired");
   }
 
   return {
     session,
-    user: business.owner,
-    business,
+    user: tenant.user,
+    business: tenant.business,
   };
+}
+
+/** Business of the signed-in user, for server actions. */
+export async function requireOwnedBusiness() {
+  const { business } = await getCurrentWorkspace();
+  return business;
 }

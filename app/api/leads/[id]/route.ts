@@ -2,10 +2,12 @@ import {
   ApiError,
   handleApiError,
   jsonOk,
+  parseId,
   parseJsonBody,
   requireApiBusiness,
 } from "@/lib/api/http";
 import { leadUpdateSchema } from "@/lib/api/schemas";
+import { withPrivateRecording } from "@/lib/calls/recording";
 import { prisma } from "@/lib/db";
 import {
   cancelActiveFollowUpsForLead,
@@ -16,7 +18,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 export async function GET(_request: Request, context: Ctx) {
   try {
-    const { id } = await context.params;
+    const id = parseId((await context.params).id);
     const { business } = await requireApiBusiness();
 
     const lead = await prisma.lead.findFirst({
@@ -32,7 +34,7 @@ export async function GET(_request: Request, context: Ctx) {
       },
     });
     if (!lead) throw new ApiError(404, "Lead not found");
-    return jsonOk(lead);
+    return jsonOk({ ...lead, calls: lead.calls.map(withPrivateRecording) });
   } catch (error) {
     return handleApiError(error);
   }
@@ -40,7 +42,7 @@ export async function GET(_request: Request, context: Ctx) {
 
 export async function PUT(request: Request, context: Ctx) {
   try {
-    const { id } = await context.params;
+    const id = parseId((await context.params).id);
     const { business } = await requireApiBusiness();
     const body = await parseJsonBody(request, leadUpdateSchema);
 
@@ -136,7 +138,7 @@ export async function PUT(request: Request, context: Ctx) {
 
 export async function DELETE(_request: Request, context: Ctx) {
   try {
-    const { id } = await context.params;
+    const id = parseId((await context.params).id);
     const { business } = await requireApiBusiness();
 
     const existing = await prisma.lead.findFirst({

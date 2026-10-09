@@ -1,9 +1,11 @@
 import {
   handleApiError,
+  hasValidCronSecret,
   jsonOk,
   requireApiBusiness,
 } from "@/lib/api/http";
 import { processRunningCampaigns } from "@/lib/campaigns/queue";
+import { enforceRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 
 /**
  * Advance RUNNING campaigns (retries that are now due, calling-window openings, missed webhooks).
@@ -11,14 +13,12 @@ import { processRunningCampaigns } from "@/lib/campaigns/queue";
  */
 export async function POST(request: Request) {
   try {
-    const cronSecret = process.env.CRON_SECRET?.trim();
-    const headerSecret = request.headers.get("x-cron-secret");
-
-    if (cronSecret && headerSecret === cronSecret) {
+    if (hasValidCronSecret(request)) {
       return jsonOk({ scope: "all", campaigns: await processRunningCampaigns() });
     }
 
     const { business } = await requireApiBusiness();
+    await enforceRateLimit(RATE_LIMITS.processQueue, business.id);
     return jsonOk({
       scope: "authenticated",
       campaigns: await processRunningCampaigns({ businessId: business.id }),

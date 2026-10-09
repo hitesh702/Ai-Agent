@@ -4,6 +4,7 @@ import {
   handleApiError,
   jsonOk,
   parseJsonBody,
+  parseId,
   requireApiBusiness,
 } from "@/lib/api/http";
 import { appointmentStatusUpdateSchema } from "@/lib/api/schemas";
@@ -46,7 +47,7 @@ async function changeStatus(
 
 export async function GET(_request: Request, context: Ctx) {
   try {
-    const { id } = await context.params;
+    const id = parseId((await context.params).id);
     const { business } = await requireApiBusiness();
     return jsonOk(await loadDetails(business, id));
   } catch (error) {
@@ -57,7 +58,7 @@ export async function GET(_request: Request, context: Ctx) {
 /** Status changes only: confirm, cancel, mark completed or no-show. */
 export async function PUT(request: Request, context: Ctx) {
   try {
-    const { id } = await context.params;
+    const id = parseId((await context.params).id);
     const { business } = await requireApiBusiness();
     const { status } = await parseJsonBody(request, appointmentStatusUpdateSchema);
     return jsonOk(await changeStatus(business, id, status));
@@ -69,7 +70,7 @@ export async function PUT(request: Request, context: Ctx) {
 /** Cancels the appointment (kept for history) and frees its slot. */
 export async function DELETE(_request: Request, context: Ctx) {
   try {
-    const { id } = await context.params;
+    const id = parseId((await context.params).id);
     const { business } = await requireApiBusiness();
     return jsonOk(await changeStatus(business, id, "CANCELLED"));
   } catch (error) {

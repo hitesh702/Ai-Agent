@@ -1,11 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth/session";
+import { isCrossSiteWrite } from "@/lib/security/request";
+import { securityLog } from "@/lib/security/log";
 
 const protectedPrefixes = ["/dashboard", "/onboarding", "/leads", "/calls", "/agents", "/knowledge", "/campaigns", "/appointments", "/analytics", "/settings", "/billing"];
 const authPages = ["/login", "/register"];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // CSRF: cookie-authenticated API writes must come from our own site.
+  // Webhooks are authenticated by per-call tokens, not cookies.
+  if (pathname.startsWith("/api/")) {
+    if (!pathname.startsWith("/api/webhooks/") && isCrossSiteWrite(request)) {
+      securityLog("warn", "csrf.rejected", { path: pathname, method: request.method });
+      return NextResponse.json({ ok: false, error: "Cross-site request blocked" }, { status: 403 });
+    }
+    return NextResponse.next();
+  }
+
   const token = request.cookies.get(SESSION_COOKIE)?.value;
   const session = token ? await verifySessionToken(token) : null;
 
@@ -27,6 +40,7 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/api/:path*",
     "/dashboard/:path*",
     "/onboarding/:path*",
     "/login",

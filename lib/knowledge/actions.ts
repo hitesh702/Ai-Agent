@@ -2,24 +2,14 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { requireSession } from "@/lib/workspace";
+import { requireOwnedBusiness } from "@/lib/workspace";
 import { KNOWLEDGE_CATEGORIES } from "@/lib/knowledge/categories";
 
 export type KnowledgeActionState = {
   error?: string;
   success?: boolean;
 };
-
-async function requireOwnedBusiness() {
-  const session = await requireSession();
-  const business = await prisma.business.findFirst({
-    where: { id: session.businessId, ownerId: session.userId },
-  });
-  if (!business) redirect("/login");
-  return business;
-}
 
 const saveSchema = z.object({
   businessName: z.string().trim().min(2, "Business name is required"),

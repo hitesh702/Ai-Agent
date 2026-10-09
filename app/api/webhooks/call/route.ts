@@ -1,14 +1,13 @@
 import { ApiError, handleApiError, jsonOk } from "@/lib/api/http";
-import { applyVapiWebhookPayload } from "@/lib/telephony/sync";
+import { applyVerifiedVapiWebhook } from "@/lib/telephony/sync";
+import { CALL_WEBHOOK_TOKEN_HEADER } from "@/lib/telephony/webhook-auth";
+import { readWebhookBody, recordWebhookRejection } from "@/lib/telephony/webhook-guard";
 
 export async function POST(request: Request) {
   try {
-    let body: Record<string, unknown>;
-    try {
-      body = (await request.json()) as Record<string, unknown>;
-    } catch {
-      throw new ApiError(400, "Invalid JSON body");
-    }
+    const read = await readWebhookBody(request);
+    if (!read.ok) throw new ApiError(read.status, read.error);
+    const body = read.body;
 
     const message = body.message as Record<string, unknown> | undefined;
     const type = message?.type || body.type;
@@ -19,10 +18,14 @@ export async function POST(request: Request) {
       type === "call" ||
       !type
     ) {
-      await applyVapiWebhookPayload(body);
+      const token = request.headers.get(CALL_WEBHOOK_TOKEN_HEADER);
+      if ((await applyVerifiedVapiWebhook(body, token)) === "unauthorized") {
+        await recordWebhookRejection(request, "call");
+        throw new ApiError(401, "Unauthorized");
+      }
     }
 
-    return jsonOk({ received: true, type: type ?? null });
+    return jsonOk({ received: true, type: typeof type === "string" ? type : null });
   } catch (error) {
     return handleApiError(error);
   }

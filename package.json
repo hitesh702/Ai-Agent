@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test lib/followups/*.test.ts lib/leads/*.test.ts lib/campaigns/*.test.ts lib/ai/*.test.ts lib/appointments/*.test.ts",
+    "test": "tsx --test lib/followups/*.test.ts lib/leads/*.test.ts lib/campaigns/*.test.ts lib/ai/*.test.ts lib/appointments/*.test.ts lib/analytics/*.test.ts lib/billing/*.test.ts lib/security/*.test.ts",
+    "test:security": "tsx --test tests/security/*.test.ts",
     "db:migrate": "prisma migrate dev",
     "db:generate": "prisma generate",
     "db:studio": "prisma studio"
@@ -17,7 +18,7 @@
     "bcryptjs": "^3.0.3",
     "dotenv": "^17.4.2",
     "jose": "^6.2.12",
-    "next": "16.3.5",
+    "next": "^16.3.8",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "zod": "^4.6.5"
@@ -29,7 +30,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.3.5",
+    "eslint-config-next": "^16.3.8",
     "prisma": "^6.19.3",
     "tailwindcss": "^4",
     "tsx": "^4.23.13",

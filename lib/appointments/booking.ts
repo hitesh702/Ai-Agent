@@ -558,8 +558,8 @@ export async function updateAppointmentStatus(
     };
   }
 
-  const appointment = await prisma.appointment.findUniqueOrThrow({
-    where: { id: appointmentId },
+  const appointment = await prisma.appointment.findFirstOrThrow({
+    where: { id: appointmentId, businessId },
     include: appointmentInclude,
   });
   return { ok: true, appointment };

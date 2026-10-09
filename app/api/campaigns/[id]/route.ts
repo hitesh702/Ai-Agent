@@ -2,6 +2,7 @@ import {
   handleApiError,
   jsonOk,
   parseJsonBody,
+  parseId,
   requireApiBusiness,
 } from "@/lib/api/http";
 import { campaignCreateSchema } from "@/lib/api/schemas";
@@ -31,7 +32,7 @@ async function loadCampaign(businessId: string, campaignId: string) {
 
 export async function GET(_request: Request, context: Ctx) {
   try {
-    const { id } = await context.params;
+    const id = parseId((await context.params).id);
     const { business } = await requireApiBusiness();
     return jsonOk(await loadCampaign(business.id, id));
   } catch (error) {
@@ -42,7 +43,7 @@ export async function GET(_request: Request, context: Ctx) {
 /** Edit a DRAFT/READY campaign that has not placed calls. Saving returns it to DRAFT. */
 export async function PUT(request: Request, context: Ctx) {
   try {
-    const { id } = await context.params;
+    const id = parseId((await context.params).id);
     const { business } = await requireApiBusiness();
     const body = await parseJsonBody(request, campaignCreateSchema);
     await updateCampaign(business.id, id, body);

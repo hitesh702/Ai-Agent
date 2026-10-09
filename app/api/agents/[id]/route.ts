@@ -3,6 +3,7 @@ import {
   handleApiError,
   jsonOk,
   parseJsonBody,
+  parseId,
   requireApiBusiness,
 } from "@/lib/api/http";
 import { agentUpdateSchema } from "@/lib/api/schemas";
@@ -12,7 +13,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 export async function PUT(request: Request, context: Ctx) {
   try {
-    const { id } = await context.params;
+    const id = parseId((await context.params).id);
     const { business } = await requireApiBusiness();
     const body = await parseJsonBody(request, agentUpdateSchema);
 
@@ -34,7 +35,7 @@ export async function PUT(request: Request, context: Ctx) {
 
 export async function DELETE(_request: Request, context: Ctx) {
   try {
-    const { id } = await context.params;
+    const id = parseId((await context.params).id);
     const { business } = await requireApiBusiness();
 
     const existing = await prisma.agent.findFirst({

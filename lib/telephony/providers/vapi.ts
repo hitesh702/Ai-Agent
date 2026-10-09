@@ -14,6 +14,7 @@ import {
   buildAppointmentTools,
   NO_BOOKING_RULE,
 } from "@/lib/appointments/agent-tools";
+import { CALL_WEBHOOK_TOKEN_HEADER, callWebhookToken } from "@/lib/telephony/webhook-auth";
 
 function asString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
@@ -60,6 +61,7 @@ export class VapiTelephonyProvider implements TelephonyProvider {
     const appointmentTools = serverUrl
       ? buildAppointmentTools({ callId: input.callId, serverUrl })
       : [];
+    const webhookToken = callWebhookToken(input.callId);
 
     const assistant = {
       name: input.agent.name,
@@ -149,6 +151,9 @@ export class VapiTelephonyProvider implements TelephonyProvider {
             server: {
               url: `${serverUrl.replace(/\/$/, "")}/api/webhooks/vapi`,
               timeoutSeconds: 20,
+              ...(webhookToken
+                ? { headers: { [CALL_WEBHOOK_TOKEN_HEADER]: webhookToken } }
+                : {}),
             },
           }
         : {}),
@@ -183,6 +188,46 @@ export class VapiTelephonyProvider implements TelephonyProvider {
     }
 
     return { providerCallId: data.id };
+  }
+
+  /**
+   * Vapi keeps recordings in private storage. GET /call/{id}/mono-recording with the
+   * private API key answers with a 302 to a short-lived signed URL
+   * (https://docs.vapi.ai/assistants/retrieve-call-artifacts).
+   */
+  async getRecordingDownloadUrl(providerCallId: string): Promise<string | null> {
+    const config = this.getConfig();
+    const response = await fetch(
+      `https://api.vapi.ai/call/${encodeURIComponent(providerCallId)}/mono-recording`,
+      {
+        headers: { Authorization: `Bearer ${config.apiKey}` },
+        redirect: "manual",
+        signal: AbortSignal.timeout(15_000),
+      },
+    );
+    if (response.status === 404) return null;
+    const location = response.headers.get("location");
+    if (response.status >= 300 && response.status < 400 && location?.startsWith("https://")) {
+      return location;
+    }
+    throw new Error(`Vapi recording lookup failed (${response.status})`);
+  }
+
+  /**
+   * Vapi exposes DELETE /call/{id}. A 2xx response is treated as confirmed;
+   * anything else is reported as not confirmed (local copies may still be cleared).
+   */
+  async deleteCallArtifacts(providerCallId: string): Promise<{ confirmed: boolean }> {
+    const config = this.getConfig();
+    const response = await fetch(
+      `https://api.vapi.ai/call/${encodeURIComponent(providerCallId)}`,
+      {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${config.apiKey}` },
+        signal: AbortSignal.timeout(15_000),
+      },
+    );
+    return { confirmed: response.ok };
   }
 
   async fetchCall(providerCallId: string): Promise<ProviderCallSnapshot> {

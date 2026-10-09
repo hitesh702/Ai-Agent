@@ -20,6 +20,8 @@ import {
   applyCampaignCallOutcome,
   processRunningCampaigns,
 } from "@/lib/campaigns/queue";
+import { isValidCallWebhookToken } from "@/lib/telephony/webhook-auth";
+import { describeError } from "@/lib/security/log";
 
 function mapProviderStatus(status: string | undefined): CallStatus | null {
   switch (status) {
@@ -59,15 +61,33 @@ function asString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
-function extractCallaiId(payload: Record<string, unknown>): string | undefined {
-  const call = (payload.call || payload) as Record<string, unknown>;
-  const metadata = call.metadata as Record<string, unknown> | undefined;
-  if (asString(metadata?.callaiCallId)) return asString(metadata?.callaiCallId);
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" ? (value as Record<string, unknown>) : undefined;
+}
 
-  const message = payload.message as Record<string, unknown> | undefined;
-  const messageCall = message?.call as Record<string, unknown> | undefined;
-  const messageMeta = messageCall?.metadata as Record<string, unknown> | undefined;
-  return asString(messageMeta?.callaiCallId);
+/** CallAI call id from call metadata or the transient assistant's metadata. */
+function extractCallaiId(payload: Record<string, unknown>): string | undefined {
+  const call = asRecord(payload.call) ?? payload;
+  const message = asRecord(payload.message);
+  const messageCall = asRecord(message?.call);
+  const candidates = [
+    asRecord(call.metadata)?.callaiCallId,
+    asRecord(asRecord(call.assistant)?.metadata)?.callaiCallId,
+    asRecord(messageCall?.metadata)?.callaiCallId,
+    asRecord(asRecord(messageCall?.assistant)?.metadata)?.callaiCallId,
+    asRecord(asRecord(message?.assistant)?.metadata)?.callaiCallId,
+  ];
+  return candidates.map(asString).find(Boolean);
+}
+
+function extractVapiCallIds(payload: Record<string, unknown>) {
+  const message = asRecord(payload.message);
+  const root = message ?? payload;
+  const callObj = asRecord(root.call) ?? asRecord(payload.call) ?? payload;
+  return {
+    providerCallId: asString(callObj.id) || asString(payload.id),
+    callaiCallId: extractCallaiId(payload) || extractCallaiId(root),
+  };
 }
 
 /** Summarize after the webhook response is sent, so a slow AI never delays the provider. */
@@ -323,24 +343,59 @@ export async function applyProviderSnapshot(input: {
 
     if (terminal === "completed") scheduleCallSummary(existing.id);
 
-    // Free concurrency slot → process other due follow-ups and running campaigns
+    // Free concurrency slot → process this business's due follow-ups and running campaigns
     try {
-      await processDueFollowUps();
+      await processDueFollowUps(new Date(), { businessId: existing.businessId });
     } catch (error) {
-      console.error("[follow-up] processDue after call end failed", error);
+      console.error("[follow-up] processDue after call end failed", describeError(error));
     }
     try {
       await processRunningCampaigns({ businessId: existing.businessId });
     } catch (error) {
-      console.error("[campaign] queue pass after call end failed", error);
+      console.error("[campaign] queue pass after call end failed", describeError(error));
     }
   }
 
   return updated;
 }
 
-/** Map raw Vapi webhook payloads into a snapshot, then persist. */
-export async function applyVapiWebhookPayload(payload: Record<string, unknown>) {
+/**
+ * Entry point for provider webhooks. The request must carry the per-call token
+ * CallAI gave Vapi for that call, so a webhook can only update the call it was issued for.
+ * Unknown calls and bad tokens get the same answer, so call IDs cannot be probed.
+ */
+export async function applyVerifiedVapiWebhook(
+  payload: Record<string, unknown>,
+  token: string | null,
+): Promise<"applied" | "unauthorized"> {
+  const { callaiCallId, providerCallId } = extractVapiCallIds(payload);
+  const select = { id: true, providerCallId: true } as const;
+  const call = callaiCallId
+    ? await prisma.call.findUnique({ where: { id: callaiCallId }, select })
+    : providerCallId
+      ? await prisma.call.findFirst({ where: { provider: "vapi", providerCallId }, select })
+      : null;
+
+  const providerMismatch = Boolean(
+    call?.providerCallId && providerCallId && call.providerCallId !== providerCallId,
+  );
+  if (!call || providerMismatch || !isValidCallWebhookToken(call.id, token)) {
+    console.warn("[webhook] rejected unauthenticated call webhook");
+    return "unauthorized";
+  }
+
+  await applyVapiWebhookPayload(payload, { callaiCallId: call.id });
+  return "applied";
+}
+
+/**
+ * Map raw Vapi webhook payloads into a snapshot, then persist.
+ * Trusted server-side use only (tests, verified webhooks): routes must use applyVerifiedVapiWebhook.
+ */
+export async function applyVapiWebhookPayload(
+  payload: Record<string, unknown>,
+  verified?: { callaiCallId: string },
+) {
   const message = payload.message as Record<string, unknown> | undefined;
   const root = message ?? payload;
   const callObj = (root.call || payload.call || payload) as Record<string, unknown>;
@@ -353,8 +408,9 @@ export async function applyVapiWebhookPayload(payload: Record<string, unknown>) 
   const structured = analysis?.structuredData as Record<string, unknown> | undefined;
   const recording = artifact?.recording as Record<string, unknown> | undefined;
 
-  const providerCallId = asString(callObj.id) || asString(payload.id);
-  const callaiCallId = extractCallaiId(payload) || extractCallaiId(root);
+  const ids = extractVapiCallIds(payload);
+  const providerCallId = ids.providerCallId;
+  const callaiCallId = verified?.callaiCallId ?? ids.callaiCallId;
 
   const snapshot: ProviderCallSnapshot = {
     providerCallId: providerCallId || "unknown",

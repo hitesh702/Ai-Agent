@@ -2,16 +2,18 @@ import {
   ApiError,
   handleApiError,
   jsonOk,
+  parseId,
   requireApiBusiness,
 } from "@/lib/api/http";
 import { getCallSummaryForBusiness } from "@/lib/ai/summarize-call";
+import { withPrivateRecording } from "@/lib/calls/recording";
 import { prisma } from "@/lib/db";
 
 type Ctx = { params: Promise<{ id: string }> };
 
 export async function GET(_request: Request, context: Ctx) {
   try {
-    const { id } = await context.params;
+    const id = parseId((await context.params).id);
     const { business } = await requireApiBusiness();
 
     const call = await prisma.call.findFirst({
@@ -21,7 +23,7 @@ export async function GET(_request: Request, context: Ctx) {
     if (!call) throw new ApiError(404, "Call not found");
 
     const aiSummary = await getCallSummaryForBusiness(business.id, call.id);
-    return jsonOk({ ...call, aiSummary });
+    return jsonOk({ ...withPrivateRecording(call), aiSummary });
   } catch (error) {
     return handleApiError(error);
   }

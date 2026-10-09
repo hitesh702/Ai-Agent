@@ -1,3 +1,4 @@
+import { recordingPath } from "@/lib/calls/recording";
 import type {
   AiSummary,
   CallHistoryItem,
@@ -119,7 +120,7 @@ export function mapApiCallToHistory(call: ApiCall): CallHistoryItem {
       call.result?.summary ||
       call.summary ||
       (call.status === "FAILED" ? "Call failed to connect." : "No notes"),
-    recordingUrl: call.recordingUrl ?? null,
+    recordingUrl: call.recordingUrl ? recordingPath(call.id) : null,
   };
 }
 

@@ -76,6 +76,13 @@ enum SubscriptionStatus {
   CANCELLED
 }
 
+enum ConsentStatus {
+  UNKNOWN
+  GRANTED
+  DENIED
+  WITHDRAWN
+}
+
 // --- Core entities ---
 
 model User {
@@ -84,6 +91,8 @@ model User {
   email        String   @unique
   passwordHash String?
   authProviderId String?
+  /// Bumped on logout; session cookies signed with an older version stop working
+  sessionVersion Int    @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -108,6 +117,13 @@ model Business {
   maxFollowUpAttempts   Int      @default(3)
   /// Short lease serializing queued call starts so the concurrency limit holds
   callQueueLockedUntil  DateTime?
+  /// Per-workspace recording/disclosure (deployment env can still disable recording)
+  recordingEnabled             Boolean @default(true)
+  recordingDisclosureEnabled   Boolean @default(true)
+  recordingDisclosureText      String?
+  aiDisclosureEnabled          Boolean @default(true)
+  aiDisclosureText             String?
+  privacyContactEmail          String?
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 
@@ -120,6 +136,7 @@ model Business {
   campaigns          Campaign[]
   subscriptions      Subscription[]
   followUps          FollowUp[]
+  billingUsage       BillingUsage[]
 
   @@index([ownerId])
 }
@@ -180,6 +197,12 @@ model Lead {
   followUpReminder Boolean    @default(false)
   /// Customer asked not to be called again; blocks all outbound calls
   doNotCall        Boolean    @default(false)
+  optedOutAt       DateTime?
+  optOutReason     String?
+  consentStatus    ConsentStatus @default(UNKNOWN)
+  consentSource    String?
+  consentAt        DateTime?
+  consentVersion   String?
   createdAt        DateTime   @default(now())
   updatedAt        DateTime   @updatedAt
 
@@ -192,6 +215,8 @@ model Lead {
   @@index([businessId])
   @@index([businessId, status])
   @@index([businessId, phone])
+  @@index([businessId, createdAt])
+  @@index([businessId, doNotCall])
 }
 
 model Call {
@@ -230,6 +255,7 @@ model Call {
   @@index([leadId])
   @@index([agentId])
   @@index([businessId, status])
+  @@index([businessId, createdAt])
   @@index([sourceFollowUpId])
   @@index([campaignLeadId])
 }
@@ -394,4 +420,47 @@ model Subscription {
   @@index([businessId])
   @@index([businessId, status])
   @@index([providerCustomerId])
+}
+
+/// Usage snapshot for one billing period, recalculated from Call/Lead rows
+model BillingUsage {
+  id          String   @id @default(cuid())
+  businessId  String
+  /// Inclusive start of the billing period
+  periodStart DateTime
+  /// Exclusive end of the billing period
+  periodEnd   DateTime
+  minutesUsed Int      @default(0)
+  leadsUsed   Int      @default(0)
+  callsUsed   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, periodStart, periodEnd])
+  @@index([businessId])
+}
+
+/// Fixed-window request counter for rate limiting (see lib/security/rate-limit.ts)
+model RateLimit {
+  key     String   @id
+  count   Int      @default(0)
+  resetAt DateTime
+
+  @@index([resetAt])
+}
+
+/// Minimal privacy/audit trail. No phone numbers, transcripts, or recordings.
+model PrivacyAuditEvent {
+  id           String   @id @default(cuid())
+  businessId   String
+  actorUserId  String?
+  event        String
+  resourceType String?
+  resourceId   String?
+  createdAt    DateTime @default(now())
+
+  @@index([businessId, createdAt])
+  @@index([createdAt])
 }

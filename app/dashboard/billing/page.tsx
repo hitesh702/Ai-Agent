@@ -1,70 +1,130 @@
 import Link from "next/link";
-import { prisma } from "@/lib/db";
+import {
+  formatPlanLimit,
+  formatPlanPrice,
+  listPlans,
+  planLabel,
+} from "@/lib/billing/plans";
+import { getSubscriptionForBusiness, getUsageForBusiness } from "@/lib/billing/usage";
 import { getCurrentWorkspace } from "@/lib/workspace";
 import "../calls.css";
+import "./billing.css";
+
+function formatDate(date: Date, timeZone: string) {
+  return date.toLocaleDateString("en-IN", { timeZone, day: "numeric", month: "short", year: "numeric" });
+}
+
+function percentUsed(used: number, limit: number | null) {
+  if (limit === null || limit <= 0) return 0;
+  return Math.min(100, Math.round((used / limit) * 100));
+}
+
+function UsageCard({ label, used, limit }: { label: string; used: number; limit?: number | null }) {
+  const hasLimit = limit !== undefined;
+  const percent = hasLimit ? percentUsed(used, limit) : 0;
+  return (
+    <div className="dash-stat">
+      <span>{label}</span>
+      <strong>
+        {used.toLocaleString("en-IN")}
+        {hasLimit ? <small> / {formatPlanLimit(limit)}</small> : null}
+      </strong>
+      {hasLimit && limit !== null ? (
+        <div
+          className={`billing-meter${percent >= 100 ? " is-full" : percent >= 80 ? " is-high" : ""}`}
+          role="progressbar"
+          aria-label={`${label} used`}
+          aria-valuenow={percent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
+          <div style={{ width: `${percent}%` }} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 export default async function BillingPage() {
   const { business } = await getCurrentWorkspace();
-
-  const subscription = await prisma.subscription.findFirst({
-    where: { businessId: business.id },
-    orderBy: { createdAt: "desc" },
-  });
+  const [usage, subscription] = await Promise.all([
+    getUsageForBusiness(business.id),
+    getSubscriptionForBusiness(business.id),
+  ]);
+  const lastDay = new Date(usage.periodEnd.getTime() - 1);
 
   return (
     <>
       <header className="dash-header">
         <h1>Billing</h1>
-        <p>Plan and subscription status for {business.name}.</p>
+        <p>Plan and usage for {business.name}.</p>
       </header>
 
-      <section className="dash-panel">
-        <h2>Current plan</h2>
-        {subscription ? (
+      <section className="dash-panel billing-current">
+        <div>
+          <span className="billing-eyebrow">Current Plan</span>
+          <h2>{planLabel(usage.plan)}</h2>
           <p>
-            Plan: <strong>{subscription.plan}</strong>
-            <br />
-            Status: {subscription.status}
-            <br />
-            Period:{" "}
-            {subscription.currentPeriodStart
-              ? subscription.currentPeriodStart.toLocaleDateString()
-              : "—"}{" "}
-            →{" "}
-            {subscription.currentPeriodEnd
-              ? subscription.currentPeriodEnd.toLocaleDateString()
-              : "—"}
+            {usage.hasActiveSubscription && subscription
+              ? `Subscription status: ${subscription.status.replace("_", " ").toLowerCase()}`
+              : `No active subscription yet. ${planLabel(usage.plan)} limits apply for now.`}
           </p>
-        ) : (
-          <p>
-            No paid subscription yet. You are on the free MVP workspace. Stripe /
-            Razorpay checkout will plug in here later.
-          </p>
-        )}
+        </div>
+        <p className="billing-period">
+          Billing period: {formatDate(usage.periodStart, business.timezone)} –{" "}
+          {formatDate(lastDay, business.timezone)}
+        </p>
       </section>
 
-      <section className="dash-panel" style={{ marginTop: 16 }}>
-        <h2>Plans (preview)</h2>
-        <ul className="simple-list">
-          <li>
-            <strong>Starter</strong>
-            <span>Limited test calls · 1 agent</span>
-          </li>
-          <li>
-            <strong>Growth</strong>
-            <span>More minutes · multiple agents · campaigns</span>
-          </li>
-          <li>
-            <strong>Business</strong>
-            <span>Higher volume · priority support</span>
-          </li>
-        </ul>
-        <div className="dash-panel-actions" style={{ marginTop: 16 }}>
-          <Link href="/dashboard/settings" className="primary-btn">
-            Back to settings
-          </Link>
-        </div>
-      </section>
+      <h2 className="billing-section-title">Usage</h2>
+      <div className="dash-grid">
+        <UsageCard label="Voice Minutes" used={usage.minutesUsed} limit={usage.includedMinutes} />
+        <UsageCard label="Leads" used={usage.leadsUsed} limit={usage.includedLeads} />
+        <UsageCard label="Calls" used={usage.callsUsed} />
+      </div>
+
+      <h2 className="billing-section-title">Plans</h2>
+      <div className="billing-plans">
+        {listPlans().map((plan) => {
+          const isCurrent = plan.plan === usage.plan;
+          return (
+            <article key={plan.plan} className={`billing-plan${isCurrent ? " is-current" : ""}`}>
+              <div className="billing-plan-head">
+                <h3>{plan.plan}</h3>
+                {isCurrent ? <span className="billing-badge">Current plan</span> : null}
+              </div>
+              <p className="billing-price">
+                {formatPlanPrice(plan.monthlyPrice)}
+                {plan.monthlyPrice !== null ? <small>/month</small> : null}
+              </p>
+              <dl className="billing-limits">
+                <div>
+                  <dt>Included minutes</dt>
+                  <dd>{formatPlanLimit(plan.includedMinutes)}</dd>
+                </div>
+                <div>
+                  <dt>Included leads</dt>
+                  <dd>{formatPlanLimit(plan.includedLeads)}</dd>
+                </div>
+              </dl>
+              <ul className="billing-features">
+                {plan.features.map((feature) => (
+                  <li key={feature}>{feature}</li>
+                ))}
+              </ul>
+            </article>
+          );
+        })}
+      </div>
+
+      <p className="billing-note">
+        Online payments are not available yet. To change your plan, please contact CallAI support.
+      </p>
+      <div className="dash-panel-actions">
+        <Link href="/dashboard/settings" className="primary-btn">
+          Back to settings
+        </Link>
+      </div>
     </>
   );
 }

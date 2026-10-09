@@ -1,6 +1,7 @@
 import { LeadStatus } from "@prisma/client";
 import { ApiError, handleApiError, jsonError, jsonOk } from "@/lib/api/http";
 import { prisma } from "@/lib/db";
+import { describeError, securityLog } from "@/lib/security/log";
 import {
   CSV_IMPORT_MAX_BYTES,
   CsvImportError,
@@ -114,7 +115,7 @@ export async function handleCsvImportRequest(
     return jsonOk(await importCsvLeads(businessId, text, confirm));
   } catch (error) {
     if (error instanceof ApiError) return handleApiError(error);
-    console.error("[leads/import] CSV import failed", error);
+    securityLog("error", "server.error", { action: "leadsImport", error: describeError(error) });
     return jsonError(500, CSV_IMPORT_FAILED_MESSAGE);
   }
 }

@@ -1,0 +1,113 @@
+/**
+ * Login / register / logout logic shared by the JSON API routes
+ * (app/api/auth/*) and the form server actions (lib/auth/actions.ts),
+ * so rate limiting, password checks and security logging live in one place.
+ */
+import { ApiError } from "@/lib/api/errors";
+import { getDummyPasswordHash, hashPassword, verifyPassword } from "@/lib/auth/password";
+import { clearSessionCookie, getSession, setSessionCookie } from "@/lib/auth/session";
+import { prisma } from "@/lib/db";
+import { securityLog } from "@/lib/security/log";
+import { consumeRateLimit, enforceRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+
+const INVALID_LOGIN = "Invalid email or password";
+
+const NOT_LIMITED = { allowed: true, remaining: 0, retryAfterSeconds: 0 };
+
+export async function loginWithPassword(input: { email: string; password: string; ip: string | null }) {
+  const email = input.email.trim().toLowerCase();
+
+  const [byIp, byEmail] = await Promise.all([
+    input.ip ? consumeRateLimit(RATE_LIMITS.loginByIp, input.ip) : NOT_LIMITED,
+    consumeRateLimit(RATE_LIMITS.loginByEmail, email),
+  ]);
+  if (!byIp.allowed || !byEmail.allowed) {
+    securityLog("warn", "rate_limit.exceeded", { rule: "login", ip: input.ip });
+    throw new ApiError(429, "Too many login attempts. Please wait a few minutes and try again.", {
+      retryAfterSeconds: Math.max(byIp.retryAfterSeconds, byEmail.retryAfterSeconds),
+    });
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { email },
+    include: { businesses: { orderBy: { createdAt: "asc" }, take: 1 } },
+  });
+
+  const valid = await verifyPassword(input.password, user?.passwordHash ?? (await getDummyPasswordHash()));
+  if (!user?.passwordHash || !valid) {
+    securityLog("warn", "auth.login.failure", {
+      reason: user ? "wrong_password" : "unknown_account",
+      ip: input.ip,
+    });
+    throw new ApiError(401, INVALID_LOGIN);
+  }
+
+  const business = user.businesses[0];
+  if (!business) {
+    securityLog("warn", "auth.login.failure", { reason: "no_business", userId: user.id });
+    throw new ApiError(403, "Account is missing a business profile. Contact support.");
+  }
+
+  await setSessionCookie({
+    userId: user.id,
+    businessId: business.id,
+    sessionVersion: user.sessionVersion,
+  });
+  securityLog("info", "auth.login.success", { userId: user.id, businessId: business.id, ip: input.ip });
+
+  return {
+    user: { id: user.id, name: user.name, email: user.email },
+    business,
+  };
+}
+
+export async function registerAccount(input: {
+  name: string;
+  email: string;
+  password: string;
+  businessName: string;
+  ip: string | null;
+}) {
+  if (input.ip) await enforceRateLimit(RATE_LIMITS.register, input.ip);
+  const email = input.email.trim().toLowerCase();
+
+  const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+  if (existing) {
+    throw new ApiError(409, "An account with this email already exists");
+  }
+
+  const passwordHash = await hashPassword(input.password);
+  const { user, business } = await prisma.$transaction(async (tx) => {
+    const user = await tx.user.create({
+      data: { name: input.name, email, passwordHash },
+    });
+    const business = await tx.business.create({
+      data: { ownerId: user.id, name: input.businessName },
+    });
+    return { user, business };
+  });
+
+  await setSessionCookie({ userId: user.id, businessId: business.id, sessionVersion: user.sessionVersion });
+  securityLog("info", "auth.register", { userId: user.id, businessId: business.id, ip: input.ip });
+
+  return {
+    user: { id: user.id, name: user.name, email: user.email },
+    business: { id: business.id, name: business.name },
+  };
+}
+
+/**
+ * Logs out on every device: bumping sessionVersion makes all existing
+ * session cookies for this user invalid on the server, then clears this one.
+ */
+export async function logoutCurrentUser() {
+  const session = await getSession();
+  if (session) {
+    await prisma.user.updateMany({
+      where: { id: session.userId },
+      data: { sessionVersion: { increment: 1 } },
+    });
+    securityLog("info", "auth.logout", { userId: session.userId });
+  }
+  await clearSessionCookie();
+}

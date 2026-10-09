@@ -5,6 +5,7 @@ import {
   requireApiBusiness,
 } from "@/lib/api/http";
 import { leadCreateSchema } from "@/lib/api/schemas";
+import { withPrivateRecording } from "@/lib/calls/recording";
 import { prisma } from "@/lib/db";
 
 export async function GET() {
@@ -24,7 +25,7 @@ export async function GET() {
         },
       },
     });
-    return jsonOk(leads);
+    return jsonOk(leads.map((lead) => ({ ...lead, calls: lead.calls.map(withPrivateRecording) })));
   } catch (error) {
     return handleApiError(error);
   }

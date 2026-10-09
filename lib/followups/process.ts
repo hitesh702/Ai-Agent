@@ -8,10 +8,16 @@ const BATCH_LIMIT = 20;
 /**
  * Atomically claim due PENDING follow-ups → READY, then validate and enqueue.
  * Safe across multiple workers via conditional status updates.
+ * Pass `businessId` to touch only that business's follow-ups (user-triggered runs).
  */
-export async function processDueFollowUps(now = new Date()) {
+export async function processDueFollowUps(
+  now = new Date(),
+  scope: { businessId?: string } = {},
+) {
+  const tenant = scope.businessId ? { businessId: scope.businessId } : {};
   const due = await prisma.followUp.findMany({
     where: {
+      ...tenant,
       status: FollowUpStatus.PENDING,
       scheduledAt: { lte: now },
     },
@@ -44,6 +50,7 @@ export async function processDueFollowUps(now = new Date()) {
   // Also retry READY jobs that were deferred (concurrency) and are still due
   const readyDeferred = await prisma.followUp.findMany({
     where: {
+      ...tenant,
       status: FollowUpStatus.READY,
       scheduledAt: { lte: now },
     },

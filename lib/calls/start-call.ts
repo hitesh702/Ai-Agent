@@ -6,6 +6,7 @@ import {
   toE164Phone,
 } from "@/lib/telephony";
 import { ApiError } from "@/lib/api/http";
+import { describeError, securityLog } from "@/lib/security/log";
 
 const ACTIVE_CALL_GUARD_MS = 15 * 60 * 1000;
 
@@ -115,9 +116,14 @@ export async function startOutboundCallForBusiness(input: {
       where: { id: lead.id },
       data: { status: LeadStatus.NO_RESPONSE },
     });
+    securityLog("error", "provider.error", {
+      action: "startOutboundCall",
+      callId: call.id,
+      error: describeError(error),
+    });
     throw new ApiError(
       502,
-      error instanceof Error ? error.message : "Failed to start call",
+      "The voice provider could not start this call. Please try again.",
     );
   }
 }

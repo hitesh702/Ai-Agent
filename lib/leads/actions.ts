@@ -1,10 +1,9 @@
 "use server";
 
 import { z } from "zod";
-import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { requireSession } from "@/lib/workspace";
+import { requireOwnedBusiness } from "@/lib/workspace";
 
 export type LeadActionState = {
   error?: string;
@@ -27,15 +26,6 @@ function emptyToUndefined(value: FormDataEntryValue | null) {
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
   return trimmed.length ? trimmed : undefined;
-}
-
-async function requireOwnedBusiness() {
-  const session = await requireSession();
-  const business = await prisma.business.findFirst({
-    where: { id: session.businessId, ownerId: session.userId },
-  });
-  if (!business) redirect("/login");
-  return business;
 }
 
 export async function createLeadAction(

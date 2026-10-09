@@ -1,6 +1,6 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { signCallToken, verifyCallToken } from "@/lib/telephony/webhook-auth";
 import {
   APPOINTMENT_TYPES,
   appointmentDateSchema,
@@ -25,17 +25,11 @@ export const TOOL_TOKEN_HEADER = "x-callai-call-token";
 const TOOL_CALL_WINDOW_MS = 2 * 60 * 60_000;
 
 export function appointmentToolToken(callId: string): string | null {
-  const secret = process.env.AUTH_SECRET?.trim();
-  if (!secret) return null;
-  return createHmac("sha256", secret).update(`appointment-tools:${callId}`).digest("hex");
+  return signCallToken("appointment-tools", callId);
 }
 
 export function isValidToolToken(callId: string, token: string | null | undefined): boolean {
-  const expected = appointmentToolToken(callId);
-  if (!expected || !token) return false;
-  const a = Buffer.from(expected);
-  const b = Buffer.from(token);
-  return a.length === b.length && timingSafeEqual(a, b);
+  return verifyCallToken("appointment-tools", callId, token);
 }
 
 export function buildAppointmentTools(input: { callId: string; serverUrl: string }) {

@@ -1,0 +1,149 @@
+.billing-current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 0;
+}
+
+.billing-current h2 {
+  margin: 4px 0;
+  font-size: 24px;
+}
+
+.billing-eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+.dash-panel .billing-period {
+  font-size: 13px;
+}
+
+.billing-section-title {
+  margin: 28px 0 12px;
+  font-size: 18px;
+}
+
+.dash-stat strong small {
+  font-size: 16px;
+  font-weight: 500;
+  color: #6b7280;
+}
+
+.billing-meter {
+  margin-top: 12px;
+  height: 6px;
+  border-radius: 999px;
+  background: #f3f4f6;
+  overflow: hidden;
+}
+
+.billing-meter > div {
+  height: 100%;
+  background: #111827;
+  border-radius: inherit;
+}
+
+.billing-meter.is-high > div {
+  background: #d97706;
+}
+
+.billing-meter.is-full > div {
+  background: #dc2626;
+}
+
+.billing-plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.billing-plan {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 20px;
+}
+
+.billing-plan.is-current {
+  border-color: #111827;
+  box-shadow: 0 0 0 1px #111827;
+}
+
+.billing-plan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.billing-plan h3 {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+}
+
+.billing-badge {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #111827;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.billing-price {
+  margin: 12px 0;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+
+.billing-price small {
+  font-size: 14px;
+  font-weight: 500;
+  color: #6b7280;
+}
+
+.billing-limits {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 12px 0;
+  border-top: 1px solid #f3f4f6;
+  border-bottom: 1px solid #f3f4f6;
+}
+
+.billing-limits div {
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+}
+
+.billing-limits dt {
+  color: #6b7280;
+}
+
+.billing-limits dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.billing-features {
+  margin: 0;
+  padding-left: 18px;
+  color: #374151;
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.billing-note {
+  margin: 20px 0 0;
+  color: #6b7280;
+  font-size: 13px;
+}

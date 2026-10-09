@@ -1,10 +1,8 @@
 "use server";
 
 import { AppointmentStatus } from "@prisma/client";
-import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { prisma } from "@/lib/db";
-import { requireSession } from "@/lib/workspace";
+import { requireOwnedBusiness } from "@/lib/workspace";
 import {
   bookAppointment,
   updateAppointmentStatus,
@@ -17,15 +15,6 @@ export type FormState = {
   message?: string;
   alternatives?: BookingSlot[];
 };
-
-async function requireOwnedBusiness() {
-  const session = await requireSession();
-  const business = await prisma.business.findFirst({
-    where: { id: session.businessId, ownerId: session.userId },
-  });
-  if (!business) redirect("/login");
-  return business;
-}
 
 export async function createAppointmentAction(
   _prev: FormState,

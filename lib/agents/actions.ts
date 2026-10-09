@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { AgentLanguage } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { getCurrentWorkspace, requireSession } from "@/lib/workspace";
+import { getCurrentWorkspace, requireOwnedBusiness } from "@/lib/workspace";
 
 export type AgentActionState = {
   error?: string;
@@ -25,15 +25,6 @@ function emptyToUndefined(value: FormDataEntryValue | null) {
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
   return trimmed.length ? trimmed : undefined;
-}
-
-async function requireOwnedBusiness() {
-  const session = await requireSession();
-  const business = await prisma.business.findFirst({
-    where: { id: session.businessId, ownerId: session.userId },
-  });
-  if (!business) redirect("/login");
-  return business;
 }
 
 export async function createAgentAction(

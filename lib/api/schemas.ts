@@ -1,71 +1,95 @@
 import { z } from "zod";
 import { AgentLanguage, AppointmentStatus, LeadStatus } from "@prisma/client";
 import { CAMPAIGN_DEFAULTS } from "@/lib/campaigns/rules";
+import { loginPasswordSchema, passwordSchema } from "@/lib/auth/password";
 
 export const registerBodySchema = z.object({
-  name: z.string().trim().min(2),
-  email: z.string().trim().email(),
-  password: z.string().min(8),
-  businessName: z.string().trim().min(2),
+  name: z.string().trim().min(2, "Name must be at least 2 characters").max(100),
+  email: z.string().trim().max(254).email("Enter a valid email"),
+  password: passwordSchema,
+  businessName: z
+    .string()
+    .trim()
+    .min(2, "Business / institute name must be at least 2 characters")
+    .max(120),
 });
 
 export const loginBodySchema = z.object({
-  email: z.string().trim().email(),
-  password: z.string().min(1),
+  email: z.string().trim().max(254).email("Enter a valid email"),
+  password: loginPasswordSchema,
 });
 
+/** Database IDs (cuid). Rejects anything else before it reaches a query. */
+export const idSchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9_-]{1,64}$/, "Invalid id");
+
+const text = (max: number) => z.string().trim().max(max);
+
+export const phoneSchema = z
+  .string()
+  .trim()
+  .min(10)
+  .max(20)
+  .regex(/^\+?[0-9\s\-().]+$/, "Enter a valid phone number");
+
+const isoDateString = z
+  .string()
+  .refine((value) => !Number.isNaN(Date.parse(value)), "Invalid date");
+
 export const businessUpdateSchema = z.object({
-  name: z.string().trim().min(2).optional(),
-  description: z.string().trim().optional().nullable(),
-  phone: z.string().trim().optional().nullable(),
-  website: z.string().trim().optional().nullable(),
-  address: z.string().trim().optional().nullable(),
+  name: text(120).min(2).optional(),
+  description: text(2000).optional().nullable(),
+  phone: text(30).optional().nullable(),
+  website: text(300).optional().nullable(),
+  address: text(500).optional().nullable(),
 });
 
 export const knowledgeCreateSchema = z.object({
-  category: z.string().trim().min(1),
-  title: z.string().trim().min(1),
-  content: z.string().trim().min(1),
+  category: text(60).min(1),
+  title: text(200).min(1),
+  content: text(20_000).min(1),
   active: z.boolean().optional().default(true),
 });
 
 export const knowledgeUpdateSchema = z.object({
-  category: z.string().trim().min(1).optional(),
-  title: z.string().trim().min(1).optional(),
-  content: z.string().trim().min(1).optional(),
+  category: text(60).min(1).optional(),
+  title: text(200).min(1).optional(),
+  content: text(20_000).min(1).optional(),
   active: z.boolean().optional(),
 });
 
 export const agentCreateSchema = z.object({
-  name: z.string().trim().min(2),
+  name: text(100).min(2),
   language: z.nativeEnum(AgentLanguage).optional().default("HINGLISH"),
-  voice: z.string().trim().optional().nullable(),
-  systemPrompt: z.string().trim().optional().nullable(),
-  objective: z.string().trim().optional().nullable(),
+  voice: text(100).optional().nullable(),
+  systemPrompt: text(10_000).optional().nullable(),
+  objective: text(2000).optional().nullable(),
   active: z.boolean().optional().default(true),
 });
 
 export const agentUpdateSchema = agentCreateSchema.partial();
 
 export const leadCreateSchema = z.object({
-  name: z.string().trim().min(2),
-  phone: z.string().trim().min(10).max(20),
-  email: z.string().trim().email().optional().nullable(),
-  source: z.string().trim().optional().nullable(),
-  notes: z.string().trim().optional().nullable(),
+  name: text(120).min(2),
+  phone: phoneSchema,
+  email: text(254).email().optional().nullable(),
+  source: text(100).optional().nullable(),
+  notes: text(5000).optional().nullable(),
   status: z.nativeEnum(LeadStatus).optional(),
-  company: z.string().trim().optional().nullable(),
-  assignedTo: z.string().trim().optional().nullable(),
-  followUpAt: z.string().optional().nullable(),
-  followUpNote: z.string().trim().optional().nullable(),
+  company: text(200).optional().nullable(),
+  assignedTo: text(120).optional().nullable(),
+  followUpAt: isoDateString.optional().nullable(),
+  followUpNote: text(2000).optional().nullable(),
   followUpReminder: z.boolean().optional(),
 });
 
 export const leadUpdateSchema = leadCreateSchema.partial();
 
 export const startCallSchema = z.object({
-  agentId: z.string().min(1),
-  leadId: z.string().min(1),
+  agentId: idSchema,
+  leadId: idSchema,
 });
 
 /** Booking goes through the slot rules in lib/appointments/booking.ts. */
@@ -95,7 +119,7 @@ const retryMinutes = (label: string) =>
 
 export const campaignConfigSchema = z.object({
   name: z.string().trim().min(2, "Campaign name is required").max(120),
-  agentId: z.string().min(1, "Select an agent"),
+  agentId: z.string().min(1, "Select an agent").regex(/^[A-Za-z0-9_-]{1,64}$/, "Invalid agent"),
   callingDays: z
     .array(z.coerce.number().int().min(1).max(7))
     .min(1, "Select at least one calling day")
@@ -118,7 +142,7 @@ const d = CAMPAIGN_DEFAULTS;
 const shape = campaignConfigSchema.shape;
 
 export const campaignCreateSchema = campaignConfigSchema.extend({
-  leadIds: z.array(z.string().min(1)).optional().default([]),
+  leadIds: z.array(idSchema).max(10_000).optional().default([]),
   callingDays: shape.callingDays.prefault([...d.callingDays]),
   callingWindowStart: hhmm.default(d.callingWindowStart),
   callingWindowEnd: hhmm.default(d.callingWindowEnd),

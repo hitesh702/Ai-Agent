@@ -59,4 +59,11 @@ export interface TelephonyProvider {
     input: StartOutboundCallInput,
   ): Promise<{ providerCallId: string }>;
   fetchCall(providerCallId: string): Promise<ProviderCallSnapshot>;
+  /** Short-lived download URL for the call recording, or null if there is none. */
+  getRecordingDownloadUrl?(providerCallId: string): Promise<string | null>;
+  /**
+   * Ask the provider to delete stored call artifacts. Only `confirmed: true`
+   * means the provider accepted the delete. Missing method = not supported.
+   */
+  deleteCallArtifacts?(providerCallId: string): Promise<{ confirmed: boolean }>;
 }

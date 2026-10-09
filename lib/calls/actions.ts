@@ -4,26 +4,19 @@ import { z } from "zod";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { requireSession } from "@/lib/workspace";
+import { requireOwnedBusiness } from "@/lib/workspace";
 import { isTelephonyConfigured } from "@/lib/telephony";
 import { startOutboundCallForBusiness } from "@/lib/calls/start-call";
 import { applyProviderSnapshot } from "@/lib/telephony/sync";
 import { getTelephonyProvider } from "@/lib/telephony";
 import { ApiError } from "@/lib/api/http";
+import { describeError, securityLog } from "@/lib/security/log";
+import { enforceRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 
 export type CallActionState = {
   error?: string;
   success?: boolean;
 };
-
-async function requireOwnedBusiness() {
-  const session = await requireSession();
-  const business = await prisma.business.findFirst({
-    where: { id: session.businessId, ownerId: session.userId },
-  });
-  if (!business) redirect("/login");
-  return business;
-}
 
 const startCallSchema = z.object({
   agentId: z.string().min(1, "Select an agent"),
@@ -55,6 +48,7 @@ export async function startTestCallAction(
   let callId: string;
 
   try {
+    await enforceRateLimit(RATE_LIMITS.startCall, business.id);
     const call = await startOutboundCallForBusiness({
       businessId: business.id,
       agentId: parsed.data.agentId,
@@ -65,10 +59,8 @@ export async function startTestCallAction(
     if (error instanceof ApiError) {
       return { error: error.message };
     }
-    return {
-      error:
-        error instanceof Error ? error.message : "Failed to start the test call",
-    };
+    securityLog("error", "server.error", { action: "startTestCall", error: describeError(error) });
+    return { error: "Failed to start the test call. Please try again." };
   }
 
   revalidatePath("/dashboard");
@@ -100,10 +92,8 @@ export async function refreshCallFromProviderAction(
       snapshot,
     });
   } catch (error) {
-    return {
-      error:
-        error instanceof Error ? error.message : "Could not refresh call status",
-    };
+    securityLog("warn", "provider.error", { action: "refreshCall", callId: call.id, error: describeError(error) });
+    return { error: "Could not refresh call status from the voice provider. Please try again." };
   }
 
   revalidatePath(`/dashboard/calls/${callId}`);
