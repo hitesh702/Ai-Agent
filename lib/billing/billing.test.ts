@@ -12,7 +12,6 @@ import * as usageRoute from "../../app/api/billing/usage/route";
 import { calculateCallCost, estimatePlanMargin, sumCallCosts } from "./costs";
 import {
   BILLING_PLANS,
-  DEFAULT_PLAN,
   formatPlanLimit,
   formatPlanPrice,
   getPlan,
@@ -133,15 +132,15 @@ describe("billing", () => {
 
   it("5. usage loads from real calls and leads of the current period", async () => {
     const usage = await getUsageForBusiness(businessA, NOW);
-    assert.equal(usage.plan, DEFAULT_PLAN);
+    assert.equal(usage.plan, null);
     assert.equal(usage.hasActiveSubscription, false);
     assert.equal(usage.periodStart.toISOString(), "2026-09-30T18:30:00.000Z");
     assert.equal(usage.periodEnd.toISOString(), "2026-10-31T18:30:00.000Z");
     assert.equal(usage.callsUsed, 3);
     assert.equal(usage.minutesUsed, 4, "181 seconds rounds up to 4 minutes");
     assert.equal(usage.leadsUsed, 2);
-    assert.equal(usage.includedMinutes, 500);
-    assert.equal(usage.includedLeads, 100);
+    assert.equal(usage.includedMinutes, 0);
+    assert.equal(usage.includedLeads, 0);
 
     await getUsageForBusiness(businessA, NOW);
     const rows = await prisma.billingUsage.findMany({ where: { businessId: businessA } });
@@ -274,8 +273,9 @@ describe("billing", () => {
     const cancelled = await createBusiness("cancelled");
     await subscribe(cancelled, "GROWTH", SubscriptionStatus.CANCELLED);
     const fallback = await getUsageForBusiness(cancelled, NOW);
-    assert.equal(fallback.plan, DEFAULT_PLAN);
-    assert.equal(fallback.includedMinutes, 500);
+    assert.equal(fallback.plan, null);
+    assert.equal(fallback.includedMinutes, 0);
+    assert.equal(fallback.includedLeads, 0);
   });
 
   it("12. Business plan has no fixed (null) limits", async () => {

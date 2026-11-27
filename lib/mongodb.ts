@@ -6,6 +6,10 @@ const globalForMongoose = globalThis as typeof globalThis & {
 };
 
 export async function connectMongoDB() {
+  if (!process.env.MONGODB_URI) {
+    await import("dotenv/config");
+  }
+
   const uri = process.env.MONGODB_URI;
 
   if (!uri) {
@@ -27,6 +31,9 @@ export async function connectMongoDB() {
   } catch (error: unknown) {
     globalForMongoose.mongoosePromise = undefined;
     console.error("MongoDB connection failed.");
+    if (error instanceof Error) {
+      error.message = "MongoDB connection failed.";
+    }
     throw error;
   }
 }

@@ -2,7 +2,13 @@ import Link from "next/link";
 import { LoginForm } from "@/component/AuthForms";
 import "../auth.css";
 
-export default function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ reset?: string }>;
+}) {
+  const { reset } = await searchParams;
+
   return (
     <main className="auth-page">
       <div className="auth-card">
@@ -20,6 +26,10 @@ export default function LoginPage() {
             Sign in to manage your AI calling workspace.
           </p>
         </div>
+
+        {reset === "1" ? (
+          <p className="form-success">Password updated. Sign in with your new password.</p>
+        ) : null}
 
         <LoginForm />
 

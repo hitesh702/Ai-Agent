@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "lib/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    ".next",
+    "prisma.config.ts",
+    "**/*.test.ts",
+    "**/*.spec.ts"
+  ]
+}

@@ -1,11 +1,12 @@
 import Link from "next/link";
+import SubscriptionButton from "@/component/billing/SubscriptionButton"
 import {
   formatPlanLimit,
   formatPlanPrice,
   listPlans,
   planLabel,
 } from "@/lib/billing/plans";
-import { getSubscriptionForBusiness, getUsageForBusiness } from "@/lib/billing/usage";
+import { getUsageForBusiness } from "@/lib/billing/usage";
 import { getCurrentWorkspace } from "@/lib/workspace";
 import "../calls.css";
 import "./billing.css";
@@ -46,11 +47,10 @@ function UsageCard({ label, used, limit }: { label: string; used: number; limit?
 }
 
 export default async function BillingPage() {
-  const { business } = await getCurrentWorkspace();
-  const [usage, subscription] = await Promise.all([
-    getUsageForBusiness(business.id),
-    getSubscriptionForBusiness(business.id),
-  ]);
+ const { business } = await getCurrentWorkspace();
+
+const usage = await getUsageForBusiness(business.id);
+const subscription = usage.subscription;
   const lastDay = new Date(usage.periodEnd.getTime() - 1);
 
   return (
@@ -63,11 +63,11 @@ export default async function BillingPage() {
       <section className="dash-panel billing-current">
         <div>
           <span className="billing-eyebrow">Current Plan</span>
-          <h2>{planLabel(usage.plan)}</h2>
+          <h2>{usage.plan ? planLabel(usage.plan) : "No plan"}</h2>
           <p>
             {usage.hasActiveSubscription && subscription
               ? `Subscription status: ${subscription.status.replace("_", " ").toLowerCase()}`
-              : `No active subscription yet. ${planLabel(usage.plan)} limits apply for now.`}
+              : "Choose Starter or Growth and pay with Razorpay to unlock calling minutes and leads."}
           </p>
         </div>
         <p className="billing-period">
@@ -77,7 +77,7 @@ export default async function BillingPage() {
       </section>
 
       <h2 className="billing-section-title">Usage</h2>
-      <div className="dash-grid">
+      <div className="dash-grid billing-usage-grid">
         <UsageCard label="Voice Minutes" used={usage.minutesUsed} limit={usage.includedMinutes} />
         <UsageCard label="Leads" used={usage.leadsUsed} limit={usage.includedLeads} />
         <UsageCard label="Calls" used={usage.callsUsed} />
@@ -86,13 +86,18 @@ export default async function BillingPage() {
       <h2 className="billing-section-title">Plans</h2>
       <div className="billing-plans">
         {listPlans().map((plan) => {
-          const isCurrent = plan.plan === usage.plan;
+          const isCurrent = usage.hasActiveSubscription && plan.plan === usage.plan;
           return (
             <article key={plan.plan} className={`billing-plan${isCurrent ? " is-current" : ""}`}>
-              <div className="billing-plan-head">
-                <h3>{plan.plan}</h3>
-                {isCurrent ? <span className="billing-badge">Current plan</span> : null}
-              </div>
+             <div className="billing-plan-head">
+  <h3>{plan.plan}</h3>
+
+  {isCurrent ? (
+    <span className="billing-badge">Current plan</span>
+  ) : plan.plan === "GROWTH" ? (
+    <span className="billing-popular-badge">Most Popular</span>
+  ) : null}
+</div>
               <p className="billing-price">
                 {formatPlanPrice(plan.monthlyPrice)}
                 {plan.monthlyPrice !== null ? <small>/month</small> : null}
@@ -112,14 +117,17 @@ export default async function BillingPage() {
                   <li key={feature}>{feature}</li>
                 ))}
               </ul>
+              <SubscriptionButton
+  plan={plan.plan}
+  isCurrent={isCurrent}
+  isCustom={plan.monthlyPrice === null}
+/>
             </article>
           );
         })}
       </div>
 
-      <p className="billing-note">
-        Online payments are not available yet. To change your plan, please contact CallAI support.
-      </p>
+    
       <div className="dash-panel-actions">
         <Link href="/dashboard/settings" className="primary-btn">
           Back to settings

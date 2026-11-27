@@ -6,6 +6,7 @@ import {
   toE164Phone,
 } from "@/lib/telephony";
 import { ApiError } from "@/lib/api/http";
+import { getUsageForBusiness, minutesRemaining } from "@/lib/billing/usage";
 import { describeError, securityLog } from "@/lib/security/log";
 
 const ACTIVE_CALL_GUARD_MS = 15 * 60 * 1000;
@@ -57,6 +58,14 @@ export async function startOutboundCallForBusiness(input: {
   });
   if (activeCall) {
     throw new ApiError(409, "This lead already has a call in progress");
+  }
+
+  const usage = await getUsageForBusiness(business.id);
+  if (!usage.hasActiveSubscription) {
+    throw new ApiError(402, "Subscribe to a plan before placing calls.");
+  }
+  if (!minutesRemaining(usage)) {
+    throw new ApiError(402, "This plan has no calling minutes left for this period.");
   }
 
   const provider = getTelephonyProvider();

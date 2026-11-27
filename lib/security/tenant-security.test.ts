@@ -75,6 +75,37 @@ describe("multi-tenant security", () => {
     await prisma.$disconnect();
   });
 
+  it("resource lookups stay inside the caller's business", async () => {
+    const [knowledge, appointment, campaign] = await Promise.all([
+      prisma.businessKnowledge.create({
+        data: { businessId: B.businessId, category: "FEES", title: "Fees", content: "private fees" },
+      }),
+      prisma.appointment.create({
+        data: { businessId: B.businessId, leadId: B.leadId, date: new Date("2026-12-01T00:00:00.000Z") },
+      }),
+      prisma.campaign.create({
+        data: { businessId: B.businessId, agentId: (await prisma.call.findUniqueOrThrow({ where: { id: B.callId } })).agentId, name: "B campaign" },
+      }),
+    ]);
+
+    const asA = { businessId: A.businessId };
+    assert.equal(await prisma.lead.findFirst({ where: { id: B.leadId, ...asA } }), null);
+    assert.equal(await prisma.call.findFirst({ where: { id: B.callId, ...asA } }), null);
+    assert.equal(await prisma.appointment.findFirst({ where: { id: appointment.id, ...asA } }), null);
+    assert.equal(await prisma.campaign.findFirst({ where: { id: campaign.id, ...asA } }), null);
+    assert.equal(await prisma.businessKnowledge.findFirst({ where: { id: knowledge.id, ...asA } }), null);
+
+    const agentId = (await prisma.call.findUniqueOrThrow({ where: { id: B.callId } })).agentId;
+    const renamed = await prisma.agent.updateMany({
+      where: { id: agentId, businessId: A.businessId },
+      data: { name: "taken over" },
+    });
+    assert.equal(renamed.count, 0);
+    const agent = await prisma.agent.findUniqueOrThrow({ where: { id: agentId } });
+    assert.notEqual(agent.name, "taken over");
+    assert.equal(agent.businessId, B.businessId);
+  });
+
   it("tenant comes from the session user's own business only", async () => {
     const own = await findTenantForSession({ userId: A.userId, businessId: A.businessId, sessionVersion: 0 });
     assert.equal(own?.businessId, A.businessId);

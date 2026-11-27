@@ -62,7 +62,7 @@ export default function Footer() {
         <div className="col-2 footer-column">
           <h3>Resources</h3>
 
-          <Link href="/contact">Support</Link>
+          <Link href="/support">Support</Link>
           <Link href="/contact">Contact Us</Link>
           <Link href="/#industries">Use Cases</Link>
         </div>
@@ -82,7 +82,7 @@ export default function Footer() {
           <h3>Company</h3>
 
           <Link href="/contact">About Us</Link>
-          <Link href="/contact">Contact</Link>
+          <Link href="/contact">Contact us</Link>
           <Link href="/login">Login</Link>
           <Link href="/signup">Get Started</Link>
         </div>

@@ -11,7 +11,7 @@ import { Prisma, SubscriptionStatus, type Subscription } from "@prisma/client";
 import { ApiError, requireApiBusiness } from "@/lib/api/http";
 import { prisma } from "@/lib/db";
 import { localDateInTimeZone, zonedDateTimeToUtc } from "@/lib/followups/schedule";
-import { DEFAULT_PLAN, getPlan, normalizePlanName, type PlanName } from "./plans";
+import { getPlan, normalizePlanName, type PlanName } from "./plans";
 
 const ACTIVE_STATUSES: SubscriptionStatus[] = [
   SubscriptionStatus.TRIALING,
@@ -20,8 +20,9 @@ const ACTIVE_STATUSES: SubscriptionStatus[] = [
 ];
 
 export type BusinessUsage = {
-  plan: PlanName;
-  /** False = no active subscription yet, so the default plan's limits apply. */
+  /** Null when the business has no paid subscription. */
+  plan: PlanName | null;
+  /** False = no paid subscription, so included minutes and leads are zero. */
   hasActiveSubscription: boolean;
   periodStart: Date;
   periodEnd: Date;
@@ -30,6 +31,8 @@ export type BusinessUsage = {
   leadsUsed: number;
   includedLeads: number | null;
   callsUsed: number;
+subscription: SafeSubscription | null; // Add this
+
 };
 
 /** Safe subscription details for the browser (no payment-provider IDs). */
@@ -110,9 +113,9 @@ export async function getSubscriptionForBusiness(
   return subscription ? toSafeSubscription(subscription) : null;
 }
 
-/** Plan that applies right now: the active subscription's plan, else the default plan. */
-export function effectivePlan(subscription: SafeSubscription | null): PlanName {
-  return subscription?.isActive && subscription.plan ? subscription.plan : DEFAULT_PLAN;
+/** Paid plan that applies right now, or null when the business has not subscribed. */
+export function effectivePlan(subscription: SafeSubscription | null): PlanName | null {
+  return subscription?.isActive && subscription.plan ? subscription.plan : null;
 }
 
 function addMonth(date: string): string {
@@ -144,13 +147,17 @@ export async function getUsageForBusiness(
   businessId: string,
   now = new Date(),
 ): Promise<BusinessUsage> {
-  const business = await prisma.business.findUnique({
+ const [business, subscription] = await Promise.all([
+  prisma.business.findUnique({
     where: { id: businessId },
     select: { id: true, timezone: true },
-  });
-  if (!business) throw new ApiError(404, "Business not found");
+  }),
+  getSubscriptionForBusiness(businessId),
+]);
 
-  const subscription = await getSubscriptionForBusiness(business.id);
+if (!business) {
+  throw new ApiError(404, "Business not found");
+}
   const plan = effectivePlan(subscription);
   const { periodStart, periodEnd } = resolveBillingPeriod(subscription, business.timezone, now);
   const createdAt = { gte: periodStart, lt: periodEnd };
@@ -181,16 +188,17 @@ export async function getUsageForBusiness(
     }
   }
 
-  const limits = getPlan(plan);
+  const limits = plan ? getPlan(plan) : null;
   return {
     plan,
     hasActiveSubscription: Boolean(subscription?.isActive && subscription.plan),
     periodStart,
     periodEnd,
     minutesUsed,
-    includedMinutes: limits.includedMinutes,
+    includedMinutes: limits ? limits.includedMinutes : 0,
     leadsUsed,
-    includedLeads: limits.includedLeads,
+    includedLeads: limits ? limits.includedLeads : 0,
     callsUsed,
+      subscription, 
   };
 }

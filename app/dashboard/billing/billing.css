@@ -147,3 +147,243 @@
   color: #6b7280;
   font-size: 13px;
 }
+
+/* Subscription actions */
+
+.billing-subscribe {
+  margin-top: 22px;
+}
+
+.billing-subscribe-btn {
+  width: 100%;
+  min-height: 46px;
+  padding: 12px 18px;
+  border: 1px solid #111827;
+  border-radius: 9px;
+  background: #111827;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 180ms ease, transform 180ms ease;
+}
+
+.billing-subscribe-btn:hover:not(:disabled) {
+  background: #374151;
+  transform: translateY(-1px);
+}
+
+.billing-subscribe-btn.is-disabled,
+.billing-subscribe-btn:disabled {
+  background: #f3f4f6;
+  border-color: #e5e7eb;
+  color: #6b7280;
+  cursor: not-allowed;
+}
+
+.billing-selection-message {
+  margin: 12px 0 0;
+  padding: 11px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  color: #374151;
+  background: #f9fafb;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.billing-contact {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.billing-contact p {
+  margin: 0 0 5px;
+  font-weight: 600;
+  color: #111827;
+}
+
+.billing-contact span {
+  display: block;
+  margin-bottom: 14px;
+  color: #6b7280;
+  font-size: 13px;
+}
+
+.billing-contact-btn {
+  display: flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #111827;
+  border-radius: 9px;
+  color: #111827;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 180ms ease;
+}
+
+.billing-contact-btn:hover {
+  background: #f3f4f6;
+}
+
+.billing-plan {
+  display: flex;
+  flex-direction: column;
+}
+
+.billing-features {
+  flex: 1;
+}
+
+@media (max-width: 600px) {
+  .billing-plans {
+    grid-template-columns: 1fr;
+  }
+
+  .billing-plan {
+    padding: 18px;
+  }
+}
+
+/* Most popular plan */
+
+.billing-plan:has(.billing-popular-badge) {
+  border: 2px solid #4f46e5;
+  box-shadow: 0 8px 24px rgba(79, 70, 229, 0.10);
+  position: relative;
+}
+
+.billing-popular-badge {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #4338ca;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Professional usage cards */
+
+.billing-usage-grid {
+  gap: 18px;
+  margin-top: 16px;
+}
+
+.billing-usage-grid .dash-stat {
+  padding: 22px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.035);
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.billing-usage-grid .dash-stat:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.07);
+}
+
+.billing-usage-grid .dash-stat > span {
+  display: block;
+  margin-bottom: 12px;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.billing-usage-grid .dash-stat strong {
+  display: block;
+  color: #111827;
+  font-size: 27px;
+  font-weight: 750;
+  letter-spacing: -0.7px;
+}
+
+.billing-usage-grid .dash-stat strong small {
+  color: #94a3b8;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.billing-usage-grid .billing-meter {
+  height: 8px;
+  margin-top: 18px;
+  background: #eef2f7;
+  border-radius: 999px;
+}
+
+.billing-usage-grid .billing-meter > div {
+  background: #4f46e5;
+  border-radius: 999px;
+}
+
+.billing-usage-grid .billing-meter.is-high > div {
+  background: #d97706;
+}
+
+.billing-usage-grid .billing-meter.is-full > div {
+  background: #dc2626;
+}
+
+@media (max-width: 600px) {
+  .billing-usage-grid .dash-stat {
+    padding: 18px;
+  }
+}
+
+/* Current subscription panel */
+
+.billing-current {
+  padding: 26px;
+  background: linear-gradient(135deg, #ffffff 0%, #f8faff 100%);
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
+}
+
+.billing-current h2 {
+  margin: 8px 0;
+  color: #111827;
+  font-size: 28px;
+  font-weight: 750;
+  letter-spacing: -0.7px;
+}
+
+.billing-current > div > p {
+  margin: 8px 0 0;
+  color: #64748b;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.billing-eyebrow {
+  color: #4f46e5;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.09em;
+}
+
+.billing-period {
+  padding: 10px 14px;
+  background: #f1f5f9;
+  border-radius: 8px;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+@media (max-width: 600px) {
+  .billing-current {
+    padding: 20px;
+  }
+
+  .billing-current h2 {
+    font-size: 24px;
+  }
+}
+
+

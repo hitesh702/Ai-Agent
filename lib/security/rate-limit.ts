@@ -5,9 +5,10 @@
  * hold across restarts and across every app process that shares the database.
  * No Redis or extra package is needed for the current single-database setup.
  */
-import { Prisma } from "@prisma/client";
 import { ApiError } from "@/lib/api/errors";
 import { prisma } from "@/lib/db";
+import { connectMongoDB } from "@/lib/mongodb";
+import { RateLimitModel } from "@/lib/models/mongoose";
 import { describeError, securityLog } from "@/lib/security/log";
 
 export type RateLimitRule = {
@@ -24,12 +25,26 @@ export const RATE_LIMITS = {
   loginByIp: { name: "login-ip", limit: 20, windowMs: 15 * MINUTE },
   loginByEmail: { name: "login-email", limit: 10, windowMs: 15 * MINUTE },
   register: { name: "register-ip", limit: 5, windowMs: 60 * MINUTE },
+
+  forgotPasswordByIp: {
+  name: "forgot-password-ip",
+  limit: 5,
+  windowMs: 15 * MINUTE,
+},
+  forgotPasswordByEmail: {
+    name: "forgot-password-email",
+    limit: 3,
+    windowMs: 15 * MINUTE,
+  },
+  resetPasswordByIp: { name: "reset-password-ip", limit: 10, windowMs: 15 * MINUTE },
   startCall: { name: "call-start", limit: 30, windowMs: 10 * MINUTE },
   startCampaign: { name: "campaign-start", limit: 10, windowMs: 10 * MINUTE },
   // Preview + confirm are two requests per import.
   leadImport: { name: "lead-import", limit: 30, windowMs: 60 * MINUTE },
   processQueue: { name: "queue-process", limit: 30, windowMs: 10 * MINUTE },
   webhookFailures: { name: "webhook-fail-ip", limit: 30, windowMs: 10 * MINUTE },
+  emailDiagnostic: { name: "email-diagnostic", limit: 3, windowMs: 60 * MINUTE },
+  dbDiagnostic: { name: "db-diagnostic", limit: 10, windowMs: 10 * MINUTE },
 } satisfies Record<string, RateLimitRule>;
 
 export type RateLimitResult = {
@@ -42,26 +57,62 @@ function bucketKey(rule: RateLimitRule, subject: string) {
   return `${rule.name}:${subject.toLowerCase().slice(0, 200)}`;
 }
 
+/** Database outage must not turn a limit into an allow. */
+function rateLimitUnavailable() {
+  return new ApiError(503, "Security check temporarily unavailable. Please try again later.");
+}
+
+function isDuplicateKey(error: unknown) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === 11000
+  );
+}
+
+/**
+ * One atomic update per key. A read-then-upsert let concurrent requests
+ * each reset the counter to 1 and slip past the limit.
+ */
 async function increment(key: string, windowMs: number, now: Date) {
-  const active = await prisma.rateLimit.updateMany({
-    where: { key, resetAt: { gt: now } },
-    data: { count: { increment: 1 } },
-  });
-  if (active.count > 0) {
-    return prisma.rateLimit.findUniqueOrThrow({ where: { key } });
-  }
+  await connectMongoDB();
   const resetAt = new Date(now.getTime() + windowMs);
-  return prisma.rateLimit.upsert({
-    where: { key },
-    create: { key, count: 1, resetAt },
-    update: { count: 1, resetAt },
-  });
+  const update = () =>
+    RateLimitModel.findOneAndUpdate(
+      { _id: key },
+      [
+        {
+          $set: {
+            count: {
+              $cond: [{ $gt: ["$resetAt", now] }, { $add: [{ $ifNull: ["$count", 0] }, 1] }, 1],
+            },
+            resetAt: {
+              $cond: [{ $gt: ["$resetAt", now] }, "$resetAt", resetAt],
+            },
+          },
+        },
+      ],
+      { upsert: true, returnDocument: "after", updatePipeline: true },
+    ).lean();
+
+  try {
+    const doc = await update();
+    if (!doc) throw new Error("Rate limit update returned no document");
+    return { count: Number(doc.count ?? 0), resetAt: new Date(doc.resetAt) };
+  } catch (error) {
+    if (!isDuplicateKey(error)) throw error;
+    const doc = await update();
+    if (!doc) throw new Error("Rate limit update returned no document");
+    return { count: Number(doc.count ?? 0), resetAt: new Date(doc.resetAt) };
+  }
 }
 
 /**
  * Counts one request for `subject` (IP, email, business ID…).
- * If the database is unavailable the request is allowed and the error logged,
- * so a storage problem never locks every user out.
+ * If the rate-limit store is unavailable the call throws 503. There is no
+ * in-memory allow list: a database failure must not bypass login or other limits
+ * on a multi-instance deployment.
  */
 export async function consumeRateLimit(
   rule: RateLimitRule,
@@ -69,33 +120,36 @@ export async function consumeRateLimit(
   now = new Date(),
 ): Promise<RateLimitResult> {
   const key = bucketKey(rule, subject);
+  let row;
   try {
-    let row;
-    try {
-      row = await increment(key, rule.windowMs, now);
-    } catch (error) {
-      // Two first requests in the same instant can both try to create the row.
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-        row = await increment(key, rule.windowMs, now);
-      } else {
-        throw error;
-      }
-    }
-
-    if (Math.random() < 0.01) {
-      await prisma.rateLimit.deleteMany({ where: { resetAt: { lt: now } } });
-    }
-
-    const retryAfterSeconds = Math.max(1, Math.ceil((row.resetAt.getTime() - now.getTime()) / 1000));
-    return {
-      allowed: row.count <= rule.limit,
-      remaining: Math.max(0, rule.limit - row.count),
-      retryAfterSeconds,
-    };
+    row = await increment(key, rule.windowMs, now);
   } catch (error) {
-    securityLog("error", "rate_limit.error", { rule: rule.name, error: describeError(error) });
-    return { allowed: true, remaining: rule.limit, retryAfterSeconds: 0 };
+    if (error instanceof ApiError) throw error;
+    securityLog("error", "rate_limit.error", {
+      rule: rule.name,
+      error: describeError(error),
+    });
+    throw rateLimitUnavailable();
   }
+
+  // Expired-row cleanup must not fail the request that was already counted.
+  if (Math.random() < 0.01) {
+    try {
+      await prisma.rateLimit.deleteMany({ where: { resetAt: { lt: now } } });
+    } catch (error) {
+      securityLog("error", "rate_limit.error", {
+        rule: rule.name,
+        error: describeError(error),
+      });
+    }
+  }
+
+  const retryAfterSeconds = Math.max(1, Math.ceil((row.resetAt.getTime() - now.getTime()) / 1000));
+  return {
+    allowed: row.count <= rule.limit,
+    remaining: Math.max(0, rule.limit - row.count),
+    retryAfterSeconds,
+  };
 }
 
 /** True when `subject` has already used up the rule's limit (does not count a request). */
@@ -104,8 +158,9 @@ export async function isRateLimited(rule: RateLimitRule, subject: string, now = 
     const row = await prisma.rateLimit.findUnique({ where: { key: bucketKey(rule, subject) } });
     return Boolean(row && row.resetAt > now && row.count >= rule.limit);
   } catch (error) {
+    if (error instanceof ApiError) throw error;
     securityLog("error", "rate_limit.error", { rule: rule.name, error: describeError(error) });
-    return false;
+    throw rateLimitUnavailable();
   }
 }
 

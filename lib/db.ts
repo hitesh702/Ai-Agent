@@ -1,31 +1,16 @@
-import { PrismaClient } from "@prisma/client";
+import type { PrismaClient } from "@prisma/client";
+import { MongoPrisma } from "@/lib/mongo-prisma";
 
-const globalForPrisma = globalThis as unknown as {
-  prisma: (PrismaClient & { __schemaMark?: string }) | undefined;
-};
+const globalForDb = globalThis as { mongoPrisma?: MongoPrisma };
 
-/** Bump when Prisma models change so the dev singleton is replaced. */
-const SCHEMA_MARK = "securityRateLimitV1";
-
-function createPrismaClient() {
-  const client = new PrismaClient({
-    log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
-  }) as PrismaClient & { __schemaMark?: string };
-  client.__schemaMark = SCHEMA_MARK;
-  return client;
+function getClient() {
+  if (!globalForDb.mongoPrisma) {
+    globalForDb.mongoPrisma = new MongoPrisma(null);
+  }
+  return globalForDb.mongoPrisma;
 }
 
-function getPrismaClient() {
-  const existing = globalForPrisma.prisma;
-  if (existing?.__schemaMark === SCHEMA_MARK) {
-    return existing;
-  }
+/** Runtime database client. Queries go to MongoDB through the shared Mongoose connection. */
+export type MongoDbClient = PrismaClient;
 
-  const client = createPrismaClient();
-  if (process.env.NODE_ENV !== "production") {
-    globalForPrisma.prisma = client;
-  }
-  return client;
-}
-
-export const prisma = getPrismaClient();
+export const prisma = getClient() as unknown as PrismaClient;

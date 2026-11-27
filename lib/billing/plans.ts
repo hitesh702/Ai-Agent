@@ -21,9 +21,6 @@ export type BillingPlan = {
 
 export const PLAN_NAMES: readonly PlanName[] = ["STARTER", "GROWTH", "BUSINESS"];
 
-/** Used when a business has no active subscription yet (payments are not live). */
-export const DEFAULT_PLAN: PlanName = "STARTER";
-
 function definePlans(plans: Record<PlanName, BillingPlan>) {
   for (const plan of Object.values(plans)) {
     Object.freeze(plan.features);

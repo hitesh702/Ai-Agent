@@ -277,11 +277,15 @@ describe("tenant isolation over HTTP", () => {
   it("9. Business A cannot access Business B billing", async () => {
     const usage = await http("GET", `/api/billing/usage?businessId=${B.businessId}`, { cookie: A.cookie });
     assert.equal(usage.status, 200);
-    const u = usage.json?.data as { plan: string; leadsUsed: number; callsUsed: number; minutesUsed: number };
-    assert.deepEqual([u.plan, u.leadsUsed, u.callsUsed, u.minutesUsed], ["STARTER", 1, 1, 3], "A's own usage, not B's");
+    const u = usage.json?.data as { plan: string | null; leadsUsed: number; callsUsed: number; minutesUsed: number };
+    assert.deepEqual(
+      [u.plan, u.leadsUsed, u.callsUsed, u.minutesUsed],
+      [null, 1, 1, 3],
+      "A has no subscription of its own, and B's businessId does not change the counts",
+    );
 
     const sub = await http("GET", `/api/billing/subscription?businessId=${B.businessId}`, { cookie: A.cookie });
-    assert.deepEqual(sub.json?.data, { subscription: null, plan: "STARTER" }, "B's GROWTH subscription is not visible");
+    assert.deepEqual(sub.json?.data, { subscription: null, plan: null }, "B's GROWTH subscription is not visible");
 
     const bUsage = await http("GET", "/api/billing/usage", { cookie: B.cookie });
     assert.equal((bUsage.json?.data as { leadsUsed: number }).leadsUsed, 2);

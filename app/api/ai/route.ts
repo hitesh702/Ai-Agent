@@ -3,6 +3,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { decideConversation } from "@/lib/ai/conversation-logic";
 
 export async function GET(request: NextRequest) {
+  if (process.env.NODE_ENV === "production") {
+    return NextResponse.json({ success: false, error: "Not found" }, { status: 404 });
+  }
+
   const message = request.nextUrl.searchParams.get("message") ?? "";
   const turnCount = Number(
     request.nextUrl.searchParams.get("turnCount") ?? "1",

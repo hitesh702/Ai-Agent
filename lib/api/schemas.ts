@@ -18,6 +18,20 @@ export const loginBodySchema = z.object({
   email: z.string().trim().max(254).email("Enter a valid email"),
   password: loginPasswordSchema,
 });
+export const forgotPasswordBodySchema = z.object({
+  email: z.string().trim().max(254).email("Enter a valid email"),
+});
+
+export const resetPasswordBodySchema = z
+  .object({
+    token: z.string().regex(/^[a-fA-F0-9]{64}$/, "Invalid or expired reset link"),
+    password: passwordSchema,
+    confirmPassword: z.string(),
+  })
+  .refine((value) => value.password === value.confirmPassword, {
+    message: "Passwords do not match",
+    path: ["confirmPassword"],
+  });
 
 /** Database IDs (cuid). Rejects anything else before it reaches a query. */
 export const idSchema = z

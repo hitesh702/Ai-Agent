@@ -8,6 +8,7 @@
  *   - blocking of IPs that keep sending webhooks that fail verification
  * Only rejected webhooks are counted, so genuine Vapi traffic is never limited.
  */
+import { ApiError } from "@/lib/api/errors";
 import { webhookEnvelopeSchema } from "@/lib/api/schemas";
 import { securityLog } from "@/lib/security/log";
 import { consumeRateLimit, isRateLimited, RATE_LIMITS } from "@/lib/security/rate-limit";
@@ -18,13 +19,20 @@ export const MAX_WEBHOOK_BODY_BYTES = 2_000_000;
 
 export type WebhookRead =
   | { ok: true; body: Record<string, unknown> }
-  | { ok: false; status: 400 | 413 | 429; error: string };
+  | { ok: false; status: 400 | 413 | 429 | 503; error: string };
 
 export async function readWebhookBody(request: Request): Promise<WebhookRead> {
   const ip = getClientIp(request.headers);
-  if (ip && (await isRateLimited(RATE_LIMITS.webhookFailures, ip))) {
-    securityLog("warn", "rate_limit.exceeded", { rule: RATE_LIMITS.webhookFailures.name, ip });
-    return { ok: false, status: 429, error: "Too many requests" };
+  try {
+    if (ip && (await isRateLimited(RATE_LIMITS.webhookFailures, ip))) {
+      securityLog("warn", "rate_limit.exceeded", { rule: RATE_LIMITS.webhookFailures.name, ip });
+      return { ok: false, status: 429, error: "Too many requests" };
+    }
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 503) {
+      return { ok: false, status: 503, error: "Security check temporarily unavailable" };
+    }
+    throw error;
   }
 
   if (Number(request.headers.get("content-length") ?? 0) > MAX_WEBHOOK_BODY_BYTES) {
@@ -59,5 +67,14 @@ export async function readWebhookBody(request: Request): Promise<WebhookRead> {
 export async function recordWebhookRejection(request: Request, route: string) {
   const ip = getClientIp(request.headers);
   securityLog("warn", "webhook.rejected", { route, ip });
-  if (ip) await consumeRateLimit(RATE_LIMITS.webhookFailures, ip);
+  if (!ip) return;
+  try {
+    await consumeRateLimit(RATE_LIMITS.webhookFailures, ip);
+  } catch (error) {
+    // The event is already rejected. A counter outage must not replace that 401.
+    securityLog("error", "rate_limit.error", {
+      rule: RATE_LIMITS.webhookFailures.name,
+      error: error instanceof Error ? error.name : "error",
+    });
+  }
 }

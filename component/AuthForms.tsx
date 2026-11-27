@@ -3,8 +3,10 @@
 import { useActionState } from "react";
 import Link from "next/link";
 import {
+  forgotPasswordAction,
   loginAction,
   registerAction,
+  resetPasswordAction,
   type AuthActionState,
 } from "@/lib/auth/actions";
 
@@ -96,12 +98,89 @@ export function LoginForm() {
         />
       </label>
 
+      <p className="auth-switch" style={{ marginTop: 0, textAlign: "right" }}>
+        <Link href="/forgot-password">Forgot password?</Link>
+      </p>
+
       <button type="submit" className="primary-btn auth-submit" disabled={pending}>
         {pending ? "Signing in…" : "Sign in"}
       </button>
 
       <p className="auth-switch">
         New to CallAI? <Link href="/register">Create an account</Link>
+      </p>
+    </form>
+  );
+}
+
+export function ForgotPasswordForm() {
+  const [state, formAction, pending] = useActionState(forgotPasswordAction, initialState);
+
+  return (
+    <form action={formAction} className="auth-form">
+      {state.error ? <p className="form-error">{state.error}</p> : null}
+      {state.message ? <p className="form-success">{state.message}</p> : null}
+
+      <label>
+        Email
+        <input
+          name="email"
+          type="email"
+          required
+          placeholder="you@institute.com"
+          autoComplete="email"
+        />
+      </label>
+
+      <button type="submit" className="primary-btn auth-submit" disabled={pending}>
+        {pending ? "Sending link…" : "Send reset link"}
+      </button>
+
+      <p className="auth-switch">
+        <Link href="/login">Back to sign in</Link>
+      </p>
+    </form>
+  );
+}
+
+export function ResetPasswordForm({ token }: { token: string }) {
+  const [state, formAction, pending] = useActionState(resetPasswordAction, initialState);
+
+  return (
+    <form action={formAction} className="auth-form">
+      {state.error ? <p className="form-error">{state.error}</p> : null}
+      <input type="hidden" name="token" value={token} />
+
+      <label>
+        New password
+        <input
+          name="password"
+          type="password"
+          required
+          minLength={8}
+          placeholder="At least 8 characters"
+          autoComplete="new-password"
+        />
+      </label>
+
+      <label>
+        Confirm password
+        <input
+          name="confirmPassword"
+          type="password"
+          required
+          minLength={8}
+          placeholder="Repeat the new password"
+          autoComplete="new-password"
+        />
+      </label>
+
+      <button type="submit" className="primary-btn auth-submit" disabled={pending}>
+        {pending ? "Updating password…" : "Update password"}
+      </button>
+
+      <p className="auth-switch">
+        <Link href="/login">Back to sign in</Link>
       </p>
     </form>
   );

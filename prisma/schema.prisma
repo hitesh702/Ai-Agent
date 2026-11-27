@@ -71,6 +71,7 @@ enum FollowUpStatus {
 
 enum SubscriptionStatus {
   TRIALING
+  PENDING
   ACTIVE
   PAST_DUE
   CANCELLED
@@ -91,12 +92,17 @@ model User {
   email        String   @unique
   passwordHash String?
   authProviderId String?
-  /// Bumped on logout; session cookies signed with an older version stop working
+  /// SHA-256 of the current password-reset token. The raw token is only emailed.
+  passwordResetTokenHash String?
+  passwordResetExpiresAt DateTime?
+  /// Bumped on logout and password reset; older session cookies stop working
   sessionVersion Int    @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
   businesses Business[]
+
+  @@index([passwordResetTokenHash])
 }
 
 model Business {

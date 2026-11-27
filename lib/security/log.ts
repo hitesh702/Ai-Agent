@@ -12,6 +12,9 @@ export type SecurityEvent =
   | "auth.login.failure"
   | "auth.logout"
   | "auth.register"
+  | "auth.password_reset.requested"
+  | "auth.password_reset.completed"
+  | "auth.password_reset.rejected"
   | "auth.forbidden"
   | "csrf.rejected"
   | "rate_limit.exceeded"
@@ -45,7 +48,10 @@ export function describeError(error: unknown): string {
       return typeof code === "string" ? `${error.name} ${code}` : error.name;
     }
     const frame = error.stack?.split("\n").slice(1, 4).map((line) => line.trim()).join(" | ");
-    return `${error.name}: ${error.message}${frame ? ` @ ${frame}` : ""}`.slice(0, 800);
+    const message = error.message
+      .replace(/mongodb(?:\+srv)?:\/\/\S+/gi, "mongodb://[redacted]")
+      .replace(/Bearer\s+\S+/gi, "Bearer [redacted]");
+    return `${error.name}: ${message}${frame ? ` @ ${frame}` : ""}`.slice(0, 800);
   }
   return String(error).slice(0, 300);
 }
