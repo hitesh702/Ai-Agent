@@ -1,0 +1,293 @@
+# Stage 3 — Render deployment readiness
+
+Read-only audit on 14 December 2026. Nothing was deployed. No application code, `.env`, or Git history was changed. No commit or push was made. MongoDB was not contacted. No database test was run. No secret value is printed in this report.
+
+The tree that is safe to host is the current working tree, after it is reviewed and pushed. The commit on GitHub is not that tree.
+
+## 1. Git status
+
+| Item | Result |
+| --- | --- |
+| Branch | `main` |
+| Remote | `origin` → `https://github.com/hitesh702/Ai-Agent.git` |
+| Remote tracking | `main` and `origin/main` are the same commit `9c1e8f6` (`Added New feature`). Ahead 0, behind 0. |
+| Working tree | 96 modified files, 3 deletions, 62 untracked paths |
+
+Those local changes include the production database-name guard, Hostinger mailer, billing, voice webhooks, legal pages, and the SMTP scripts. They exist only on this machine.
+
+`origin/main` still has an older `instrumentation.ts` that only checks that `MONGODB_URI` is non-empty. It does not require the database name `smartcall_production`. Deploying the GitHub branch would boot against whatever database is in the URI, including `callai`.
+
+## 2. Local and remote differences
+
+There is no unpushed commit. The entire production delta is uncommitted. A Render service connected to `main` would build `9c1e8f6`, not the working tree.
+
+`lib/db/database-name.ts` is untracked. `lib/mongodb.ts` and `instrumentation.ts` are modified and not pushed. The SMTP scripts `scripts/verify-smtp.ts` and `scripts/test-smtp-delivery.ts` are untracked.
+
+## 3. Secrets in Git
+
+Tracked env files: `.env.example` only. No `.env`, `.pem`, or `.db` file is tracked. `.env` is ignored. Current history for those secret filenames is empty.
+
+History search, values not printed:
+
+| Pattern | Result |
+| --- | --- |
+| `mongodb+srv://` | One commit, `9c1e8f6`. The `.env.example` hit is a `USER:PASSWORD` placeholder. The docs hit has no userinfo. |
+| `rzp_live_` / `rzp_test_` | `scripts/test-razorpay.ts` in `9c1e8f6`. The suffixes are empty. The working copy reads environment variables and has no live key literal. |
+| `sk_live_`, `sk_test_`, private keys, `SMTP_PASS=` | No commits. |
+| `AKIA` | Two old commits. The hits are inside a previously committed `frontend/node_modules` Vite bundle. They are not shaped like AWS access keys. `node_modules` is not tracked on `HEAD`. |
+
+No real database URL, mailbox password, or Razorpay live key was found in Git history by these searches. This is not a full secret-scanner pass of every blob.
+
+## 4. `.gitignore`
+
+Ignores `.env` and the local, production, staging, and test variants. `.env.example` stays committable. Also ignored: `node_modules`, `.next`, `*.pem`, `*.db`, `prisma/dev.db*`.
+
+That is the right set for Render. Do not commit `.env`.
+
+## 5. Build and start
+
+`package.json` scripts:
+
+- `build`: `next build`
+- `start`: `next start`
+
+There is no `engines` field. TypeScript `strict` is on. `next.config.ts` does not set `typescript.ignoreBuildErrors`, `eslint.ignoreDuringBuilds`, or `output: "standalone"`. Leave those checks on.
+
+Prisma schema is SQLite and is not the runtime database. `@prisma/client` generate reads `DATABASE_URL` from the schema. Set that variable on the Render service to the example sqlite URL so install and generate succeed:
+
+`DATABASE_URL=file:./dev.db`
+
+Do not put the MongoDB URI in `DATABASE_URL`. Do not run `db:migrate` or `db:studio` on Render.
+
+Recommended commands:
+
+- Build: `npm ci && npm run build`
+- Start: `npm start`
+
+## 6. Node.js
+
+`next` `^16.4.6` requires Node `>=20.9.0` (`node_modules/next/package.json` engines). GitHub Actions CI uses Node 22. The app does not pin a version, so Render’s default can be too old.
+
+Set `NODE_VERSION=22` on the service.
+
+## 7. Next.js production build
+
+`next build` runs with `NEXT_PHASE=phase-production-build`. `instrumentation.ts` returns immediately in that phase, so the build does not require live secrets and does not open MongoDB.
+
+Dashboard pages call `cookies()` through the session helper, so they are dynamic and are not prerendered against the database.
+
+CI (`.github/workflows/ci.yml`) still passes placeholder `AUTH_SECRET` and an unreachable `MONGODB_URI` whose path is `smartcall_production`. Those placeholders are for the build job. They are not production values. Do not copy the CI secret into Render.
+
+`allowedDevOrigins` in `next.config.ts` includes a tunnel host. That setting applies to `next dev`. It is not the production origin.
+
+## 8. Port and host binding
+
+There is no custom HTTP server and no hardcoded port. Render’s Next.js guide states that `next start` binds `0.0.0.0` and reads `PORT`. Render sets `PORT` (default `10000`) and forwards public HTTPS to that port.
+
+Do not set `PORT` in the dashboard unless you are changing Render’s own value. Do not bind `127.0.0.1`. Reserved ports `18012`, `18013`, and `19099` are not used.
+
+## 9. Production environment variable names
+
+Set these in the Render dashboard. Values are not listed.
+
+Boot refuses to stay up in production unless these are present (`instrumentation.ts`, working tree):
+
+| Name | Rule |
+| --- | --- |
+| `NODE_ENV` | Render sets `production`. Do not override it. |
+| `NODE_VERSION` | `22` |
+| `MONGODB_URI` | Path must be exactly `/smartcall_production`. |
+| `AUTH_SECRET` | At least 32 characters. |
+| `APP_URL` | `https://` origin that matches the host users and webhooks use. |
+| `VAPI_WEBHOOK_SECRET` | At least 16 characters. |
+| `CRON_SECRET` | At least 16 characters. |
+| `RAZORPAY_KEY_SECRET` | At least 8 characters. Test mode until live payments are approved. |
+| `RAZORPAY_WEBHOOK_SECRET` | At least 8 characters. Test-mode webhook secret. |
+
+Required for the product to function, not all checked at boot:
+
+| Name | Role |
+| --- | --- |
+| `DATABASE_URL` | `file:./dev.db` so Prisma generate can load the schema. Not the runtime database. |
+| `RAZORPAY_KEY_ID` | Test mode key id. The checkout page receives the key id. Never a live key in this stage. |
+| `RAZORPAY_STARTER_PLAN_ID` | Test mode plan. |
+| `RAZORPAY_GROWTH_PLAN_ID` | Test mode plan. |
+| `VAPI_API_KEY` | Server only. |
+| `VAPI_ORG_ID` | Server only. Browser voice tests. |
+| `VAPI_PHONE_NUMBER_ID` | Outbound calls. |
+| `TELEPHONY_PROVIDER` | `vapi` |
+| `SMTP_HOST` | `smtp.hostinger.com` |
+| `SMTP_PORT` | `465` |
+| `SMTP_SECURE` | `true` |
+| `SMTP_USER` | `info@smartcall.in` |
+| `SMTP_PASS` | Mailbox password. |
+| `EMAIL_FROM` | `Smartcall <info@smartcall.in>` |
+| `SUPPORT_INBOX` | `info@smartcall.in` |
+
+Leave unset:
+
+| Name | Why |
+| --- | --- |
+| `NODE_TEST_CONTEXT` | If set, the Mongo helper replaces `MONGODB_URI` with `TEST_MONGODB_URI`. |
+| `TEST_MONGODB_URI` | Tests only. |
+| `ENABLE_EMAIL_DIAGNOSTICS` | Turns on `POST /api/test-email`. |
+| `ENABLE_DB_DIAGNOSTICS` | Turns on `GET /api/mongodb-ts`. |
+| `RESEND_TEST_EMAIL` | Diagnostic recipient. |
+| `VAPI_SAVED_ASSISTANT` | `true` refuses to dial. Leave empty until a saved assistant is confirmed. |
+| `VAPI_SERVER_URL` | Optional. When set, it replaces `APP_URL` as the Vapi webhook origin. |
+
+`OPENAI_API_KEY` is optional and only for summaries. `CALL_RECORDING_ENABLED` should stay `false`.
+
+## 10. Production startup validation
+
+On the Node.js production server, `register()` checks the secret lengths, requires `APP_URL` to start with `https://`, parses `MONGODB_URI`, and accepts only the database name `smartcall_production`. It does not connect and does not print values.
+
+`connectMongoDB()` repeats the database-name check before the first connection. A missing `MONGODB_URI` in the process would load dotenv from a local `.env`. The Render image must not contain a `.env`. The dashboard variables are the source of truth.
+
+This guard is in the working tree only. It is not on `origin/main`.
+
+## 11. Health check
+
+`GET /api/monitoring` pings MongoDB and returns JSON:
+
+- `200` with `database: "up"` when the ping succeeds
+- `503` with `database: "down"` when it fails or exceeds 2 seconds
+
+The body does not include the URI or the error text. The route is public. The connection timeout in `lib/mongodb.ts` is 10 seconds, which is longer than Render’s HTTP health-check limit of 5 seconds.
+
+Render’s default health check is a TCP connect to `PORT`, with a 5 second limit. An HTTP health check must return `2xx` or `3xx` within 5 seconds. A `503` fails the deploy and, on a running instance, leads to a restart after repeated failures.
+
+Use the TCP check for the first deploy. After Atlas answers, `GET /api/monitoring` is the operator check. Promoting that path to the Render HTTP health check also makes a database blip restart the web process. There is no separate liveness route that returns 200 without MongoDB.
+
+## 12. Memory
+
+This audit did not run a production build and did not measure RSS.
+
+CI sets `--max-old-space-size=2048` for `tsc`. Render Free web services have 512 MB RAM. The Starter instance type is also 512 MB. A Next.js 16 compile and a running Mongoose server do not fit that budget reliably.
+
+Use a paid instance with at least 2 GB RAM (Render Standard). If the build exits with a JavaScript heap error, set the build environment variable `NODE_OPTIONS=--max-old-space-size=1536` on that 2 GB instance so the OS still has memory. Do not set a 2 GB heap on a 512 MB instance.
+
+Free instances also spin down after idle time. A voice webhook and a payment webhook cannot wait on a cold start. Use an always-on paid instance.
+
+## 13. Hostinger SMTP on Render
+
+The app already uses Nodemailer on port 465 with implicit TLS (`SMTP_SECURE` is true unless it is exactly `false`). That matches Hostinger.
+
+Render’s current outbound rules, from the free-plan docs and the 16 September 2025 changelog, confirmed against Render’s SMTP article dated 25 November 2026:
+
+| Port | Free web service | Paid web service |
+| --- | --- | --- |
+| 25 | Blocked | Blocked |
+| 465 | Blocked | Allowed |
+| 587 | Blocked | Allowed |
+
+A free service will time out on `smtp.hostinger.com:465`. The failure looks like a network error, not a wrong password. Hostinger SMTP from this app requires a paid Render instance. Port 465 and `SMTP_SECURE=true` stay as they are. Do not switch to port 25.
+
+## 14. MongoDB isolation
+
+Runtime code uses one URI, `MONGODB_URI`, and the database name in its path. The working tree refuses every name except `smartcall_production`, including `callai`.
+
+Render must get a new URI whose path is `/smartcall_production`. The Atlas user should have `readWrite` on that database only, with no role on `callai`. Do not restore or copy `callai`.
+
+Create the empty database before the first signup. Registration writes the user and business inside a transaction, and that transaction must not be the command that creates the database.
+
+Render does not give a stable outbound address unless static outbound IPs are enabled. Atlas Network Access has to allow those addresses. A wide-open `0.0.0.0/0` entry is weaker. Prefer static outbound IPs on the paid service, then allow only those addresses. The database user is still limited to `smartcall_production`.
+
+`TEST_MONGODB_URI` and `NODE_TEST_CONTEXT` stay unset so the process cannot switch databases.
+
+## 15. Razorpay and Vapi webhooks
+
+Both providers must reach a public HTTPS origin. Render supplies `https://<service>.onrender.com` before any custom domain exists.
+
+Razorpay, test mode only:
+
+- Endpoint: `https://<public-host>/api/webhooks/razorpay`
+- Method: `POST`
+- Secret: the test-mode value of `RAZORPAY_WEBHOOK_SECRET`, different from `RAZORPAY_KEY_SECRET`
+- Events the app handles include `subscription.activated`, `subscription.charged`, `subscription.cancelled`, `subscription.completed`, `subscription.halted`, `subscription.updated`, and `payment.failed`
+- Key id, key secret, and plan ids must all be test mode. Live keys are out of scope.
+
+Vapi:
+
+- Call events: `https://<public-host>/api/webhooks/vapi`
+- Appointment tools: `https://<public-host>/api/webhooks/vapi/tools`
+- The origin is `VAPI_SERVER_URL` if set, otherwise `APP_URL` (`lib/telephony/vapi-outbound.ts`)
+- `VAPI_WEBHOOK_SECRET` is required at boot
+- The saved-assistant flag stays empty until the dashboard URL and HMAC credential are confirmed. `VAPI_SAVED_ASSISTANT=true` refuses to dial
+
+When `smartcall.in` is attached later, change `APP_URL`, the Razorpay webhook, and the Vapi server URL in the same cutover. An `APP_URL` of `https://smartcall.in` while DNS still points elsewhere will put the wrong host in password-reset links and call webhooks.
+
+## 16. Scheduler
+
+Nothing in the process runs on a timer. Follow-ups and campaigns move only when something calls:
+
+- `POST /api/campaigns/process`
+- `POST /api/followups/process`
+
+A valid `x-cron-secret` header runs them for every business. Without that header they run only for a signed-in business.
+
+Render Cron Jobs are separate paid services. Two jobs, every minute, each a `POST` with header `x-cron-secret` set from `CRON_SECRET`. Use the `https://` service URL. Do not point them at a tunnel. Do not start a campaign as part of setup.
+
+`CRON_SECRET` must already be at least 16 characters or the web process will not boot.
+
+## 17. CallAI branding still in the product
+
+Transactional email templates already say Smartcall. These customer-facing surfaces still say CallAI and should change before a public launch. They do not block a private Render boot.
+
+| Surface | File |
+| --- | --- |
+| Browser title and description | `app/layout.tsx` |
+| Logo and navigation | `component/Navbar.tsx`, `component/Footer.jsx`, `component/DashboardShell.tsx` |
+| Marketing sections | `component/HeroSection.tsx`, `component/FAQSection.tsx`, `component/HowItWorks.tsx`, `component/CoachingSection.tsx`, `component/CallPreview.tsx`, `component/DashboardPreview.tsx`, `app/(public)/howItWork/page.tsx` |
+| Auth screens | `app/login/page.tsx`, `app/register/page.tsx`, `app/forgot-password/page.tsx`, `app/reset-password/page.tsx`, `app/verify-email/page.tsx`, `app/onboarding/business/page.tsx`, `component/AuthForms.tsx` |
+| Support, contact, and draft legal pages | `app/support/page.tsx`, `app/contact/page.tsx`, `app/privacy/page.tsx`, `app/terms/page.tsx`, `app/refund/page.tsx`, `component/legal/LegalDocument.tsx` |
+| Razorpay checkout name | `component/billing/SubscriptionButton.tsx` (`name: "CallAI"`) |
+| Razorpay notes | `lib/billing/checkout-service.ts`, `lib/billing/checkout/route.ts` (`product: "CallAI"`) |
+| Default voice agent name | `lib/ai/system-prompt.ts` |
+| Diagnostic mail subject | `app/api/test-email/route.ts` |
+
+The session cookie is named `callai_session` (`lib/auth/session.ts`). Renaming it signs everyone out. Leave it until a dedicated change.
+
+Internal comments, test fixtures, and the package name `"callai"` are not shown to customers.
+
+## Recommended Render settings
+
+| Setting | Value |
+| --- | --- |
+| Service type | Web Service |
+| Language | Node |
+| Region | Same region as the Atlas cluster |
+| Branch | A reviewed branch that contains this working tree. Not today’s `origin/main`. |
+| Root directory | Repository root |
+| Build command | `npm ci && npm run build` |
+| Start command | `npm start` |
+| `NODE_VERSION` | `22` |
+| Instance | Paid, at least 2 GB RAM (Standard). Always on. |
+| Health check path | Empty for the first deploy (TCP to `PORT`) |
+| Auto-deploy | Off until that reviewed commit is the branch you intend to ship |
+| Custom domain | After the `onrender.com` origin is healthy |
+
+## Blockers
+
+1. **GitHub `main` is the wrong build.** It lacks the `smartcall_production` guard and the rest of the uncommitted product. Do not connect Render to it.
+2. **Free and 512 MB Starter instances are unfit.** They block outbound SMTP on port 465 and are below the memory CI already asks for typecheck. Webhooks also need an always-on process.
+3. **Atlas is not finished from this machine.** The empty `smartcall_production` database, a user restricted to that database, and network access for Render’s outbound addresses are still prerequisites. This audit did not connect.
+4. **`APP_URL` must be the host that is actually serving.** Use `https://<service>.onrender.com` until DNS for `smartcall.in` points at Render. Then change `APP_URL` and both webhook dashboards together.
+5. **Live Razorpay keys stay off.** Test mode key, secret, plans, and webhook only.
+
+## Safest deployment sequence
+
+1. Keep the service uncreated until the working tree is reviewed. Do not deploy `9c1e8f6`.
+2. In Atlas, create empty `smartcall_production` (empty `users` and `businesses` collections, no documents). Create a user with `readWrite` on that database only. Do not touch `callai`.
+3. After approval, commit and push the working tree to a new branch. Exclude `.env`. Confirm `.env.example` still has empty passwords.
+4. Create the paid Render web service from that branch with the settings above. Auto-deploy off.
+5. Enter the environment names from section 9. `MONGODB_URI` path is `/smartcall_production`. `DATABASE_URL` is `file:./dev.db`. `APP_URL` is `https://<service>.onrender.com`. Razorpay values are test mode. Leave the diagnostic flags unset.
+6. Enable static outbound IPs and allow those addresses in Atlas.
+7. Deploy once. The process should stay up. `GET /api/monitoring` should return `database: "up"`.
+8. In Razorpay test mode, register the webhook URL on that host. In Vapi, set the call and tool server URLs on that host. Do not switch on live payments.
+9. Add two Render cron jobs, every minute, `POST` to `/api/campaigns/process` and `/api/followups/process` with header `x-cron-secret`.
+10. Confirm one signup on the empty production database creates one user and one business and no copied `callai` data.
+11. Attach `smartcall.in` only after that. Update `APP_URL`, the Razorpay webhook, and the Vapi URLs in the same change.
+12. Change the CallAI customer-facing strings before the public DNS cutover.
+
+Waiting for approval before any commit, push, Atlas change, or Render service is created.

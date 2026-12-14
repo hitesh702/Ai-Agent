@@ -105,7 +105,7 @@ The HTTP billing assertion expected every business to look like plan `STARTER` e
 
 - `.env.example` documents names only, including `ENABLE_EMAIL_DIAGNOSTICS`, `ENABLE_DB_DIAGNOSTICS`, and `RESEND_TEST_EMAIL`.
 - `.env` is gitignored. This pass did not print secret values and did not rotate credentials.
-- `NEXT_PUBLIC_*` usage was not expanded. Server keys (MongoDB, Razorpay secret, webhook secret, Resend, Vapi, OpenAI, `AUTH_SECRET`) stay on the server.
+- `NEXT_PUBLIC_*` usage was not expanded. Server keys (MongoDB, Razorpay secret, webhook secret, SMTP, Vapi, OpenAI, `AUTH_SECRET`) stay on the server.
 - Confirm with `git check-ignore` and a history scan in your own deployment process. This pass did not rewrite git history.
 
 ## Severity list
@@ -157,7 +157,7 @@ Set these in the production environment. Do not commit them.
 | `RAZORPAY_KEY_SECRET` | Server only. Used to verify checkout signatures |
 | `RAZORPAY_WEBHOOK_SECRET` | Server only. Webhook returns 503 if it is missing |
 | Razorpay plan ids and `APP_URL` | Required for checkout. This pass did not create plans |
-| `VAPI_*`, `OPENAI_API_KEY`, `RESEND_API_KEY` | Server only |
+| `VAPI_*`, `OPENAI_API_KEY`, `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | Server only. `SMTP_PORT` and `SMTP_SECURE` are optional. |
 
 Point Razorpay's webhook URL at `POST /api/webhooks/razorpay` and send `x-razorpay-signature` plus `x-razorpay-event-id`. Until renewal handling exists, do not assume a webhook 200 updates the subscription.
 

@@ -161,7 +161,7 @@ Application logic.
 | `lib/billing/` | Plan catalog, usage, Razorpay client. Includes route files that Next.js does not serve (see section 9). |
 | `lib/privacy/` | Opt-out, deletion, retention, audit helpers. Not mounted on a route or page. |
 | `lib/logging/` | Logger and health helper. Imported only by `GET /api/monitoring`. |
-| `lib/email/resend.ts` | Resend HTTP API. |
+| `lib/email/resend.ts` | Nodemailer SMTP. The filename is historical; the Resend API is not used. |
 | `lib/workspace.ts` | Page-level “must be signed in and own this business” helper. |
 
 ### `prisma/`
@@ -203,7 +203,7 @@ Only routes with a `page.tsx` are listed. Alias routes that immediately `redirec
 | `/howItWork` | Long-form product explanation. | No database. | Implemented. |
 | `/login` | Email and password sign-in. | `POST /api/auth/login` via `AuthForms` / server actions in `lib/auth/actions.ts`. | Implemented. |
 | `/register` | Name, email, password, business name. Creates user and business, then sets the session. | `POST /api/auth/register`. | Implemented. |
-| `/forgot-password` | Asks for email. Always shows the same success copy if the account lookup finishes. | `POST /api/auth/forgot-password`. Resend. | Implemented. Depends on `APP_URL`, `RESEND_API_KEY`, and `RESEND_FROM_EMAIL`. |
+| `/forgot-password` | Asks for email. Always shows the same success copy if the account lookup finishes. | `POST /api/auth/forgot-password`. Nodemailer SMTP. | Implemented. Depends on `APP_URL`, `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, and `EMAIL_FROM`. Missing SMTP settings discard the token and still return that same copy. |
 | `/reset-password` | Sets a new password from a token query parameter. | `POST /api/auth/reset-password`. | Implemented. Token is stored only as a SHA-256 hash, 30-minute expiry. |
 
 ### Onboarding
@@ -265,7 +265,7 @@ Conventions:
 | POST | `/api/auth/register` | Public. IP rate limit. | Zod | Creates user and business in one transaction. Sets session cookie. | Implemented. Duplicate email returns 409. |
 | POST | `/api/auth/login` | Public. IP and email rate limits. | Zod | Reads user and first business. bcrypt compare. Dummy hash if the user is missing. | Implemented. |
 | POST | `/api/auth/logout` | Cookie optional. | None | Increments `sessionVersion` when a session exists, then deletes the cookie. | Implemented. |
-| POST | `/api/auth/forgot-password` | Public. Rate limits. | Zod | Stores token hash. Sends Resend email. Same response whether or not the email exists. | Implemented if email env is set. |
+| POST | `/api/auth/forgot-password` | Public. Rate limits. | Zod | Stores token hash. Sends SMTP email. Same response whether or not the email exists. | Implemented if SMTP env is set. |
 | POST | `/api/auth/reset-password` | Public. IP rate limit. | Zod | Checks hash and expiry, sets password, clears token, bumps `sessionVersion`. | Implemented. |
 | GET | `/api/auth/session-expired` | Public | None | Deletes session cookie and redirects to `/login`. | Implemented. |
 
@@ -328,7 +328,7 @@ There is **no** `app/api/**/route.ts` for Razorpay webhooks. See section 9.
 | POST | `/api/webhooks/vapi/tools` | Tool token from `lib/appointments/agent-tools.ts`. | Books or lists slots during a call. | Implemented in code. Not executed against Vapi here. |
 | GET | `/api/monitoring` | **None** | Returns `{ status: "healthy" }` without checking MongoDB or providers. | Implemented as a static response. |
 | GET | `/api/mongodb-ts` | **None** | Calls `connectMongoDB()` and returns success or a generic failure. | Implemented. Exposes whether the database credentials work. |
-| POST | `/api/test-email` | **None** | If `RESEND_TEST_EMAIL` is set, sends a test message through Resend. | Implemented and unauthenticated. |
+| POST | `/api/test-email` | **None** | If `RESEND_TEST_EMAIL` is set, sends a test message through SMTP. | Implemented and unauthenticated. |
 | GET | `/api/ai` | **None** | Runs `decideConversation` in `lib/ai/conversation-logic.ts` on a query string. | Local keyword rules. This is not the voice agent. |
 
 Webhook bodies go through `readWebhookBody` in `lib/telephony/webhook-guard.ts` (size limit and rejection counter). That helper was not re-read line by line in this pass; the routes that use it are listed above.
@@ -424,7 +424,7 @@ No production query timings or index usage stats were available.
 
 These are visible in source without a penetration test.
 
-1. **`POST /api/test-email` has no authentication.** If `RESEND_TEST_EMAIL` is set, anyone who can reach the server can trigger a Resend send.
+1. **`POST /api/test-email` has no authentication.** If `RESEND_TEST_EMAIL` is set, anyone who can reach the server can trigger an SMTP send.
 2. **`GET /api/mongodb-ts` has no authentication.** It reports whether MongoDB connected. It does not return documents. It still reveals infrastructure status.
 3. **`GET /api/ai` has no authentication.** It only runs local phrase rules. It is still an open endpoint that is not part of the product.
 4. **`GET /api/monitoring` does not check dependencies** and does not require a caller. A load balancer would treat the process as healthy while MongoDB is down.
@@ -657,9 +657,13 @@ The in-call model is selected in code (`gpt-4o` inside the Vapi assistant), not 
 
 | Name | Used for |
 |---|---|
-| `RESEND_API_KEY` | Sending. |
-| `RESEND_FROM_EMAIL` | From address. |
-| `RESEND_TEST_EMAIL` | Only `POST /api/test-email`. Not listed in `.env.example`. |
+| `SMTP_HOST` | SMTP server. Required. |
+| `SMTP_PORT` | Optional. Defaults to 465. |
+| `SMTP_SECURE` | Optional. Implicit TLS unless the value is exactly `false`. |
+| `SMTP_USER` | SMTP username. Required. |
+| `SMTP_PASS` | SMTP password. Required. |
+| `EMAIL_FROM` | From header, including an optional display name in the same value. Required. |
+| `RESEND_TEST_EMAIL` | Only `POST /api/test-email`. The name is historical; sending uses the SMTP variables above. |
 
 ### Payments
 
