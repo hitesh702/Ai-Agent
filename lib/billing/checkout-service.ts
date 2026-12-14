@@ -5,6 +5,14 @@ import { createId } from "@/lib/models/ids";
 import { connectMongoDB } from "@/lib/mongodb";
 import { prisma } from "@/lib/db";
 import { getPlan, normalizePlanName } from "@/lib/billing/plans";
+import {
+  decideAttemptRecovery,
+  diagnoseCheckoutError,
+  diagnosePersistenceError,
+  logCheckoutDiagnosis,
+  recoveryDiagnosis,
+  type AttemptLookup,
+} from "@/lib/billing/razorpay/checkout-diagnostics";
 import type { SubscriptionCreateInput } from "@/lib/billing/razorpay/subscription-request";
 
 const CHECKOUT_LOCK_MS = 2 * 60 * 1000;
@@ -27,6 +35,12 @@ export type CheckoutGateway = {
   fetch(subscriptionId: string): Promise<ProviderSubscription>;
   cancel(subscriptionId: string): Promise<void>;
   findByAttempt(businessId: string, attemptId: string): Promise<ProviderSubscription | null>;
+  /**
+   * Optional. `absent` means the provider search finished and this attempt has
+   * no subscription. `inconclusive` must not create another subscription.
+   * When omitted, a null findByAttempt result stays inconclusive.
+   */
+  lookupAttempt?(businessId: string, attemptId: string): Promise<AttemptLookup>;
 };
 
 type PersistInput = {
@@ -65,10 +79,24 @@ function isDuplicate(error: unknown) {
   return typeof error === "object" && error !== null && "code" in error && (error as { code?: unknown }).code === 11000;
 }
 
-function isUncertain(error: unknown) {
-  const status = (error as { statusCode?: unknown }).statusCode;
-  if (typeof status === "number") return status >= 500;
-  return true;
+async function lookupAttempt(
+  gateway: CheckoutGateway,
+  businessId: string,
+  attemptId: string,
+): Promise<AttemptLookup> {
+  try {
+    if (gateway.lookupAttempt) return await gateway.lookupAttempt(businessId, attemptId);
+    const found = await gateway.findByAttempt(businessId, attemptId);
+    if (!found?.id) return { status: "inconclusive" };
+    return {
+      status: "found",
+      subscriptionId: found.id,
+      customerId: found.customer_id ?? null,
+    };
+  } catch (error) {
+    logCheckoutDiagnosis("recovery", diagnoseCheckoutError(error));
+    return { status: "inconclusive" };
+  }
 }
 
 function planIdFor(plan: "STARTER" | "GROWTH") {
@@ -216,22 +244,37 @@ export async function checkoutForBusiness(input: {
 
     let providerId = lock.providerSubscriptionId?.trim() || "";
     let customerId: string | null = null;
+    let attemptId = String(lock.attemptId ?? "");
     if (!providerId && lock.uncertain) {
-      const recovered = await input.gateway.findByAttempt(input.businessId, lock.attemptId);
-      if (!recovered) {
+      const lookup = await lookupAttempt(input.gateway, input.businessId, attemptId);
+      const decision = decideAttemptRecovery(lookup);
+      if (decision === "reuse" && lookup.status === "found") {
+        providerId = lookup.subscriptionId;
+        customerId = lookup.customerId;
+        await CheckoutLockModel.updateOne(
+          { businessId: input.businessId },
+          { $set: { providerSubscriptionId: providerId, uncertain: false } },
+        );
+      } else if (decision === "create") {
+        attemptId = createId();
+        const cleared = await CheckoutLockModel.updateOne(
+          { businessId: input.businessId, uncertain: true, providerSubscriptionId: null },
+          { $set: { attemptId, uncertain: false } },
+        );
+        if (cleared.modifiedCount !== 1) {
+          logCheckoutDiagnosis("recovery", recoveryDiagnosis({ status: "inconclusive" }));
+          keepLock = true;
+          throw new ApiError(503, "Checkout could not be confirmed. Retry shortly.");
+        }
+        logCheckoutDiagnosis("recovery", recoveryDiagnosis(lookup), "warn");
+      } else {
+        logCheckoutDiagnosis("recovery", recoveryDiagnosis(lookup));
         keepLock = true;
         throw new ApiError(503, "Checkout could not be confirmed. Retry shortly.");
       }
-      providerId = recovered.id;
-      customerId = recovered.customer_id ?? null;
-      await CheckoutLockModel.updateOne(
-        { businessId: input.businessId },
-        { $set: { providerSubscriptionId: providerId, uncertain: false } },
-      );
     }
 
     if (!providerId) {
-      const attemptId = lock.attemptId;
       try {
         const created = await input.gateway.create({
           planId: planIdFor(planName),
@@ -252,7 +295,13 @@ export async function checkoutForBusiness(input: {
           { $set: { providerSubscriptionId: providerId, uncertain: false } },
         );
       } catch (error) {
-        if (isUncertain(error)) {
+        if (error instanceof ApiError) {
+          logCheckoutDiagnosis("plan_config", diagnoseCheckoutError(error));
+          throw error;
+        }
+        const diagnosis = diagnoseCheckoutError(error);
+        logCheckoutDiagnosis("provider_create", diagnosis);
+        if (diagnosis.uncertain) {
           await CheckoutLockModel.updateOne(
             { businessId: input.businessId },
             { $set: { uncertain: true } },
@@ -260,7 +309,7 @@ export async function checkoutForBusiness(input: {
           keepLock = true;
           throw new ApiError(503, "Checkout could not be confirmed. Retry shortly.");
         }
-        const status = (error as { statusCode?: unknown }).statusCode;
+        const status = diagnosis.statusCode;
         if (typeof status === "number" && status >= 400 && status < 500) {
           throw new ApiError(status, "Razorpay could not start checkout.");
         }
@@ -276,6 +325,7 @@ export async function checkoutForBusiness(input: {
         providerCustomerId: customerId,
       });
     } catch (error) {
+      logCheckoutDiagnosis("persist", diagnosePersistenceError(error));
       keepLock = true;
       throw error;
     }

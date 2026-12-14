@@ -10,7 +10,12 @@ import {
 } from "@/lib/api/http";
 import { checkoutForBusiness, type CheckoutGateway } from "@/lib/billing/checkout-service";
 import { getRazorpayClient, getRazorpayKeyId } from "@/lib/billing/razorpay/client";
+import {
+  diagnoseCheckoutError,
+  logCheckoutDiagnosis,
+} from "@/lib/billing/razorpay/checkout-diagnostics";
 import { checkoutFailure } from "@/lib/billing/razorpay/errors";
+import { scanSubscriptionPages } from "@/lib/billing/razorpay/subscription-search";
 import {
   cancelRazorpaySubscription,
   createRazorpaySubscription,
@@ -25,13 +30,21 @@ const checkoutSchema = z.object({
   plan: z.enum(["STARTER", "GROWTH"]),
 }).strict();
 
-function notesOf(value: unknown): Record<string, string> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  const notes: Record<string, string> = {};
-  for (const [key, entry] of Object.entries(value)) {
-    if (typeof entry === "string") notes[key] = entry;
-  }
-  return notes;
+const SUBSCRIPTION_PAGE_SIZE = 100;
+const SUBSCRIPTION_PAGE_LIMIT = 5;
+
+async function searchAttempt(businessId: string, attemptId: string) {
+  const client = getRazorpayClient();
+  return scanSubscriptionPages({
+    businessId,
+    attemptId,
+    pageSize: SUBSCRIPTION_PAGE_SIZE,
+    maxPages: SUBSCRIPTION_PAGE_LIMIT,
+    loadPage: async (skip, count) => {
+      const result = await client.subscriptions.all({ count, skip });
+      return result.items;
+    },
+  });
 }
 
 function gateway(): CheckoutGateway {
@@ -51,12 +64,17 @@ function gateway(): CheckoutGateway {
       await cancelRazorpaySubscription(subscriptionId, false);
     },
     async findByAttempt(businessId: string, attemptId: string) {
-      const page = await getRazorpayClient().subscriptions.all({ count: 100 });
-      const found = page.items.find((item) => {
-        const notes = notesOf(item.notes);
-        return notes.businessId === businessId && notes.attemptId === attemptId;
-      });
-      return found ? { id: found.id, customer_id: found.customer_id ?? null, status: String(found.status ?? "") } : null;
+      const lookup = await searchAttempt(businessId, attemptId);
+      if (lookup.status !== "found") return null;
+      return { id: lookup.subscriptionId, customer_id: lookup.customerId, status: "" };
+    },
+    async lookupAttempt(businessId: string, attemptId: string) {
+      try {
+        return await searchAttempt(businessId, attemptId);
+      } catch (error) {
+        logCheckoutDiagnosis("recovery", diagnoseCheckoutError(error));
+        return { status: "inconclusive" };
+      }
     },
   };
 }
