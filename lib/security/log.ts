@@ -28,7 +28,8 @@ export type SecurityEvent =
   | "server.error"
   | "privacy.audit"
   | "email.failed"
-  | "billing.payment_failed";
+  | "billing.payment_failed"
+  | "billing.plan_check";
 
 const SENSITIVE_KEY =
   /pass(word)?|token|secret|authorization|cookie|api[-_]?key|phone|transcript|recording|email|summary|body|payload/i;

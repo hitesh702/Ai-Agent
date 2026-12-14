@@ -13,6 +13,7 @@ import {
   recoveryDiagnosis,
   type AttemptLookup,
 } from "@/lib/billing/razorpay/checkout-diagnostics";
+import { checkoutPlanId } from "@/lib/billing/razorpay/plan-id";
 import type { SubscriptionCreateInput } from "@/lib/billing/razorpay/subscription-request";
 
 const CHECKOUT_LOCK_MS = 2 * 60 * 1000;
@@ -97,14 +98,6 @@ async function lookupAttempt(
     logCheckoutDiagnosis("recovery", diagnoseCheckoutError(error));
     return { status: "inconclusive" };
   }
-}
-
-function planIdFor(plan: "STARTER" | "GROWTH") {
-  const planId = plan === "STARTER"
-    ? process.env.RAZORPAY_STARTER_PLAN_ID
-    : process.env.RAZORPAY_GROWTH_PLAN_ID;
-  if (!planId?.trim()) throw new ApiError(500, `Razorpay ${plan} plan is not configured`);
-  return planId.trim();
 }
 
 async function acquireLock(businessId: string, plan: string) {
@@ -277,7 +270,7 @@ export async function checkoutForBusiness(input: {
     if (!providerId) {
       try {
         const created = await input.gateway.create({
-          planId: planIdFor(planName),
+          planId: checkoutPlanId(planName),
           totalCount: 12,
           quantity: 1,
           customerNotify: true,

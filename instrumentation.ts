@@ -47,4 +47,13 @@ export async function register() {
   if (productionStartupDatabaseError(databaseName)) {
     throw new Error("MONGODB_URI must use the fresh production database smartcall_production");
   }
+
+  if (process.env.RAZORPAY_DIAGNOSTICS === "true") {
+    try {
+      const { runStartupRazorpayPlanDiagnostics } = await import("@/lib/billing/razorpay/plan-diagnostics-run");
+      await runStartupRazorpayPlanDiagnostics();
+    } catch {
+      // Logged inside the diagnostic. A plan check must not stop the server.
+    }
+  }
 }
