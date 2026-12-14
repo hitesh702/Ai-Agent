@@ -11,13 +11,8 @@ import { Prisma, SubscriptionStatus, type Subscription } from "@prisma/client";
 import { ApiError, requireApiBusiness } from "@/lib/api/http";
 import { prisma } from "@/lib/db";
 import { localDateInTimeZone, zonedDateTimeToUtc } from "@/lib/followups/schedule";
+import { periodMinutesFromSeconds } from "./minutes";
 import { getPlan, normalizePlanName, type PlanName } from "./plans";
-
-const ACTIVE_STATUSES: SubscriptionStatus[] = [
-  SubscriptionStatus.TRIALING,
-  SubscriptionStatus.ACTIVE,
-  SubscriptionStatus.PAST_DUE,
-];
 
 export type BusinessUsage = {
   /** Null when the business has no paid subscription. */
@@ -91,12 +86,12 @@ export function leadCapacity(
 
 // ---------- Business-scoped functions (server only, pass a session-derived id) ----------
 
-function toSafeSubscription(subscription: Subscription): SafeSubscription {
+function toSafeSubscription(subscription: Subscription, now: Date): SafeSubscription {
   return {
     id: subscription.id,
     plan: normalizePlanName(subscription.plan),
     status: subscription.status,
-    isActive: ACTIVE_STATUSES.includes(subscription.status),
+    isActive: subscriptionIsEntitled(subscription, now),
     currentPeriodStart: subscription.currentPeriodStart,
     currentPeriodEnd: subscription.currentPeriodEnd,
     createdAt: subscription.createdAt,
@@ -105,15 +100,46 @@ function toSafeSubscription(subscription: Subscription): SafeSubscription {
 
 export async function getSubscriptionForBusiness(
   businessId: string,
+  now = new Date(),
 ): Promise<SafeSubscription | null> {
   const subscription = await prisma.subscription.findFirst({
     where: { businessId },
     orderBy: { createdAt: "desc" },
   });
-  return subscription ? toSafeSubscription(subscription) : null;
+  return subscription ? toSafeSubscription(subscription, now) : null;
+}
+
+/** Server-side lead cap. Callers must pass the signed-in business id. */
+export async function requireLeadCapacity(businessId: string, adding = 1, now = new Date()) {
+  const usage = await getUsageForBusiness(businessId, now);
+  if (!usage.hasActiveSubscription) {
+    throw new ApiError(402, "Subscribe to a plan before adding leads.");
+  }
+  if (!leadCapacity(usage, adding)) {
+    throw new ApiError(402, "This plan has no leads left for this period.");
+  }
 }
 
 /** Paid plan that applies right now, or null when the business has not subscribed. */
+/**
+ * Paid features apply only while the subscription is active or trialing and
+ * the stored period has not ended. A missing end date keeps the previous
+ * behaviour for rows created before periods were recorded. Past-due,
+ * cancelled, and pending subscriptions are not entitled.
+ */
+export function subscriptionIsEntitled(
+  subscription: { status: SubscriptionStatus; currentPeriodEnd: Date | null },
+  now = new Date(),
+): boolean {
+  if (
+    subscription.status !== SubscriptionStatus.ACTIVE &&
+    subscription.status !== SubscriptionStatus.TRIALING
+  ) {
+    return false;
+  }
+  return subscription.currentPeriodEnd === null || subscription.currentPeriodEnd > now;
+}
+
 export function effectivePlan(subscription: SafeSubscription | null): PlanName | null {
   return subscription?.isActive && subscription.plan ? subscription.plan : null;
 }
@@ -152,7 +178,7 @@ export async function getUsageForBusiness(
     where: { id: businessId },
     select: { id: true, timezone: true },
   }),
-  getSubscriptionForBusiness(businessId),
+  getSubscriptionForBusiness(businessId, now),
 ]);
 
 if (!business) {
@@ -170,8 +196,9 @@ if (!business) {
     }),
     prisma.lead.count({ where: { businessId: business.id, createdAt } }),
   ]);
-  // Total talk time rounded up to whole minutes (61 seconds = 2 minutes).
-  const minutesUsed = Math.ceil((callSeconds._sum.duration ?? 0) / 60);
+  // Period policy: ceil(sum of positive call seconds / 60). Two 30-second calls are 1 minute.
+  // Each call contributes its stored duration once. See lib/billing/minutes.ts.
+  const minutesUsed = periodMinutesFromSeconds(callSeconds._sum.duration ?? 0);
 
   try {
     await prisma.billingUsage.upsert({

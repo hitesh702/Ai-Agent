@@ -1,9 +1,19 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ConsentForm } from "@/component/leads/ConsentForm";
+import { CONSENT_STATUSES, type ConsentStatusUi } from "@/component/leads/types";
 import { prisma } from "@/lib/db";
 import { getCurrentWorkspace } from "@/lib/workspace";
 import "../../../auth.css";
 import "../../calls.css";
+import "@/component/leads/leads.css";
+
+function shownConsent(value: string): ConsentStatusUi {
+  for (const status of CONSENT_STATUSES) {
+    if (status === value) return status;
+  }
+  return "UNKNOWN";
+}
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -44,6 +54,19 @@ export default async function LeadDetailPage({ params }: Props) {
           </Link>
         </div>
       </header>
+
+      <section className="dash-panel">
+        <ConsentForm
+          lead={{
+            id: lead.id,
+            consentStatus: shownConsent(lead.consentStatus),
+            consentAt: lead.consentAt?.toISOString() ?? null,
+            consentVersion: lead.consentVersion,
+            consentSource: lead.consentSource,
+            doNotCall: lead.doNotCall,
+          }}
+        />
+      </section>
 
       <section className="dash-panel">
         <h2>Details</h2>

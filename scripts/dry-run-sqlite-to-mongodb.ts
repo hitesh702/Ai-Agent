@@ -1,6 +1,26 @@
 import "dotenv/config";
+import { createRequire } from "node:module";
 import mongoose from "mongoose";
-import { PrismaClient } from "@prisma/client";
+import { PRODUCTION_DATABASE_NAME, productionDatabaseRefusal } from "../lib/db/database-name";
+import { databaseNameFromUri } from "../lib/testing/isolated-mongo";
+
+// The app resolves @prisma/client to the MongoDB shim. This dry-run still
+// reads the SQLite database through the generated client, so it loads that
+// package with Node's resolver, which does not use the tsconfig path.
+type SqliteRow = { id?: unknown; [key: string]: unknown };
+type SqliteDelegate = {
+  findMany?: () => Promise<SqliteRow[]>;
+  count?: () => Promise<number>;
+};
+type SqliteClient = {
+  $disconnect(): Promise<void>;
+  rateLimit: { count(): Promise<number> };
+  [model: string]: SqliteDelegate | (() => Promise<void>);
+};
+
+const { PrismaClient } = createRequire(import.meta.url)("@prisma/client") as {
+  PrismaClient: new () => SqliteClient;
+};
 
 const prisma = new PrismaClient();
 
@@ -130,6 +150,23 @@ async function main() {
     throw new Error("MONGODB_URI is missing from .env");
   }
 
+  let databaseName = "";
+  try {
+    databaseName = databaseNameFromUri(uri).toLowerCase();
+  } catch {
+    throw new Error("MONGODB_URI is not a valid MongoDB URL. The dry run did not connect.");
+  }
+  if (
+    !databaseName ||
+    databaseName === "callai" ||
+    databaseName === PRODUCTION_DATABASE_NAME ||
+    productionDatabaseRefusal(databaseName)
+  ) {
+    throw new Error(
+      "The dry run refuses callai, smartcall_production, and test or build database names. It did not connect.",
+    );
+  }
+
   console.log("\nCALLAI SQLITE → MONGODB DRY RUN");
   console.log("--------------------------------");
   console.log("SQLite: READ ONLY");
@@ -144,13 +181,17 @@ async function main() {
     throw new Error("MongoDB database connection is unavailable.");
   }
 
-  const records: Record<string, any[]> = {};
+  const records: Record<string, SqliteRow[]> = {};
   let totalSelected = 0;
   let errors = 0;
 
   // Read SQLite records.
   for (const table of tables) {
-    const rows = await (prisma as any)[table.model].findMany();
+    const delegate = prisma[table.model];
+    if (!delegate || typeof delegate === "function" || !delegate.findMany) {
+      throw new Error(`SQLite model ${table.model} is not available`);
+    }
+    const rows = await delegate.findMany();
 
     records[table.model] = rows;
     totalSelected += rows.length;

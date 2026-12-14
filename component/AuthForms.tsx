@@ -107,7 +107,7 @@ export function LoginForm() {
       </button>
 
       <p className="auth-switch">
-        New to CallAI? <Link href="/register">Create an account</Link>
+        New to Smartcall? <Link href="/register">Create an account</Link>
       </p>
     </form>
   );

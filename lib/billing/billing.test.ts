@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { CallStatus, SubscriptionStatus } from "@prisma/client";
+import { ApiError } from "../api/errors";
 import { prisma } from "../db";
 import * as plansRoute from "../../app/api/billing/plans/route";
 import * as subscriptionRoute from "../../app/api/billing/subscription/route";
@@ -23,7 +24,9 @@ import {
   isWithinLimit,
   leadCapacity,
   minutesRemaining,
+  requireLeadCapacity,
   resolveBillingPeriod,
+  subscriptionIsEntitled,
 } from "./usage";
 
 /** Thursday 1 Oct 2026, 12:00 in India → billing month is October 2026. */
@@ -289,5 +292,113 @@ describe("billing", () => {
     assert.equal(minutesRemaining({ minutesUsed: 1_000_000, includedMinutes: null }), true);
     assert.equal(leadCapacity({ leadsUsed: 1_000_000, includedLeads: null }, 5000), true);
     assert.equal(isWithinLimit(10 ** 9, null), true);
+  });
+
+  it("13. an ended period is not entitled and a later period is", async () => {
+    assert.equal(
+      subscriptionIsEntitled(
+        { status: SubscriptionStatus.ACTIVE, currentPeriodEnd: new Date("2026-09-01T00:00:00.000Z") },
+        NOW,
+      ),
+      false,
+    );
+    assert.equal(
+      subscriptionIsEntitled(
+        { status: SubscriptionStatus.ACTIVE, currentPeriodEnd: new Date("2026-11-01T00:00:00.000Z") },
+        NOW,
+      ),
+      true,
+    );
+    assert.equal(
+      subscriptionIsEntitled(
+        { status: SubscriptionStatus.PAST_DUE, currentPeriodEnd: new Date("2026-11-01T00:00:00.000Z") },
+        NOW,
+      ),
+      false,
+    );
+
+    const expired = await createBusiness("expired");
+    await prisma.subscription.create({
+      data: {
+        businessId: expired,
+        plan: "GROWTH",
+        status: SubscriptionStatus.ACTIVE,
+        currentPeriodStart: new Date("2026-08-01T00:00:00.000Z"),
+        currentPeriodEnd: new Date("2026-09-01T00:00:00.000Z"),
+      },
+    });
+    const blocked = await getUsageForBusiness(expired, NOW);
+    assert.equal(blocked.hasActiveSubscription, false);
+    assert.equal(blocked.plan, null);
+    assert.equal(blocked.includedMinutes, 0);
+    assert.equal(blocked.includedLeads, 0);
+    await assert.rejects(requireLeadCapacity(expired, 1, NOW), /Subscribe to a plan/);
+
+    const renewed = await createBusiness("renewed");
+    await prisma.subscription.create({
+      data: {
+        businessId: renewed,
+        plan: "STARTER",
+        status: SubscriptionStatus.ACTIVE,
+        currentPeriodStart: new Date("2026-10-01T00:00:00.000Z"),
+        currentPeriodEnd: new Date("2026-11-01T00:00:00.000Z"),
+      },
+    });
+    const open = await getUsageForBusiness(renewed, NOW);
+    assert.equal(open.plan, "STARTER");
+    assert.equal(open.includedMinutes, 500);
+    assert.equal(open.includedLeads, 100);
+    await requireLeadCapacity(renewed, 100, NOW);
+    await assert.rejects(requireLeadCapacity(renewed, 101, NOW), /no leads left/);
+  });
+
+  it("14. unpaid, expired, cancelled, and past-due businesses receive 402", async () => {
+    async function assertDenied(businessId: string) {
+      await assert.rejects(requireLeadCapacity(businessId, 1, NOW), (error: unknown) => {
+        assert.ok(error instanceof ApiError);
+        assert.equal(error.status, 402);
+        assert.match(error.message, /Subscribe to a plan/);
+        return true;
+      });
+    }
+
+    const unpaid = await createBusiness("unpaid-402");
+    await assertDenied(unpaid);
+
+    const expired = await createBusiness("expired-402");
+    await prisma.subscription.create({
+      data: {
+        businessId: expired,
+        plan: "GROWTH",
+        status: SubscriptionStatus.ACTIVE,
+        currentPeriodStart: new Date("2026-08-01T00:00:00.000Z"),
+        currentPeriodEnd: new Date("2026-09-01T00:00:00.000Z"),
+      },
+    });
+    await assertDenied(expired);
+
+    const cancelled = await createBusiness("cancelled-402");
+    await prisma.subscription.create({
+      data: {
+        businessId: cancelled,
+        plan: "GROWTH",
+        status: SubscriptionStatus.CANCELLED,
+        currentPeriodStart: new Date("2026-10-01T00:00:00.000Z"),
+        currentPeriodEnd: new Date("2026-11-01T00:00:00.000Z"),
+      },
+    });
+    await assertDenied(cancelled);
+
+    const pastDue = await createBusiness("past-due-402");
+    await prisma.subscription.create({
+      data: {
+        businessId: pastDue,
+        plan: "GROWTH",
+        status: SubscriptionStatus.PAST_DUE,
+        currentPeriodStart: new Date("2026-10-01T00:00:00.000Z"),
+        currentPeriodEnd: new Date("2026-11-01T00:00:00.000Z"),
+      },
+    });
+    await assertDenied(pastDue);
   });
 });

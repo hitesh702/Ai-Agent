@@ -1,6 +1,8 @@
 "use client";
 
+import { activationMessage } from "@/lib/billing/razorpay/checkout-result";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useState } from "react";
 
 type Props = {
@@ -70,7 +72,7 @@ export default function SubscriptionButton({ plan, isCurrent, isCustom }: Props)
         const checkout = new RazorpayCheckout({
           key: keyId,
           subscription_id: subscriptionId,
-          name: "CallAI",
+          name: "Smartcall",
           description: `${plan} plan`,
           theme: { color: "#111827" },
           handler: async (response: RazorpaySuccess) => {
@@ -80,8 +82,13 @@ export default function SubscriptionButton({ plan, isCurrent, isCustom }: Props)
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(response),
               });
-              const verifyJson = (await verifyRes.json()) as { ok?: boolean; error?: string };
-              if (!verifyRes.ok || !verifyJson.ok) {
+              const verifyJson = (await verifyRes.json()) as {
+                ok?: boolean;
+                error?: string;
+                data?: { status?: string };
+              };
+              const confirmed = activationMessage(verifyJson);
+              if (!verifyRes.ok || !confirmed) {
                 throw new Error(verifyJson.error || "Payment could not be verified");
               }
               resolve();
@@ -110,7 +117,7 @@ export default function SubscriptionButton({ plan, isCurrent, isCustom }: Props)
       <div className="billing-contact">
         <p>Need a tailored solution?</p>
         <span>Contact our team for custom pricing.</span>
-        <a href="mailto:support@callai.com" className="billing-contact-btn">
+        <a href="mailto:info@smartcall.in" className="billing-contact-btn">
           Contact Sales
         </a>
       </div>
@@ -119,6 +126,10 @@ export default function SubscriptionButton({ plan, isCurrent, isCustom }: Props)
 
   return (
     <div className="billing-subscribe">
+      <p>
+        This starts a monthly Razorpay subscription. Read the draft{" "}
+        <Link href="/refund">refund and cancellation policy</Link> before paying.
+      </p>
       <button
         type="button"
         className={`billing-subscribe-btn${isCurrent || busy ? " is-disabled" : ""}`}

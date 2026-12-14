@@ -16,7 +16,7 @@ export default function Footer() {
         </h1>
 
         <div className="footer-buttons">
-          <Link href="/signup" className="btn-primary">
+          <Link href="/register" className="btn-primary">
             Start Now
           </Link>
 
@@ -33,7 +33,7 @@ export default function Footer() {
         <div className="col-4 footer-brand">
           <Link href="/" className="footer-logo">
             <span className="logo-icon">C</span>
-            <span>CallAI</span>
+            <span>Smartcall</span>
           </Link>
 
           <p>
@@ -44,7 +44,7 @@ export default function Footer() {
 
           <div className="footer-contact">
             <span>Jaipur, India</span>
-            <span>support@callai.com</span>
+            <span>info@smartcall.in</span>
           </div>
         </div>
 
@@ -71,10 +71,10 @@ export default function Footer() {
         <div className="col-2 footer-column">
           <h3>Solutions</h3>
 
-          <Link href="/#industries">Coaching</Link>
-          <Link href="/#industries">Real Estate</Link>
-          <Link href="/#industries">Clinics</Link>
-          <Link href="/#industries">Automobile</Link>
+        <Link href="/#solutions">Coaching</Link>
+<Link href="/#solutions">Real Estate</Link>
+<Link href="/#solutions">Clinics</Link>
+<Link href="/#solutions">Automobile</Link>
         </div>
 
         {/* Company */}
@@ -84,7 +84,7 @@ export default function Footer() {
           <Link href="/contact">About Us</Link>
           <Link href="/contact">Contact us</Link>
           <Link href="/login">Login</Link>
-          <Link href="/signup">Get Started</Link>
+          <Link href="/register">Get Started</Link>
         </div>
 
       </div>
@@ -93,12 +93,13 @@ export default function Footer() {
       <div className="footer-bottom">
 
         <p>
-          © {new Date().getFullYear()} CallAI. All rights reserved.
+          © {new Date().getFullYear()} Smartcall. All rights reserved.
         </p>
 
         <div className="footer-legal">
           <Link href="/terms">Terms of Service</Link>
           <Link href="/privacy">Privacy Policy</Link>
+          <Link href="/refund">Refunds</Link>
         </div>
 
       </div>

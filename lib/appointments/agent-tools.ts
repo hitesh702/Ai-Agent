@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { VAPI_TOOL_WEBHOOK_PATH, vapiPublicUrl } from "@/lib/telephony/vapi-outbound";
 import { signCallToken, verifyCallToken } from "@/lib/telephony/webhook-auth";
 import {
   APPOINTMENT_TYPES,
@@ -37,7 +38,7 @@ export function buildAppointmentTools(input: { callId: string; serverUrl: string
   if (!token) return [];
 
   const server = {
-    url: `${input.serverUrl.replace(/\/$/, "")}/api/webhooks/vapi/tools`,
+    url: vapiPublicUrl(input.serverUrl, VAPI_TOOL_WEBHOOK_PATH),
     timeoutSeconds: 15,
     headers: { [TOOL_TOKEN_HEADER]: token },
   };

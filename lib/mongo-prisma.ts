@@ -128,7 +128,7 @@ const RELATIONS: Record<ModelName, Record<string, Relation>> = {
   },
   rateLimit: {},
   privacyAuditEvent: {},
-
+};
 const COMPOUND_UNIQUE: Partial<Record<ModelName, string[][]>> = {
   call: [["provider", "providerCallId"]],
   campaignLead: [["campaignId", "leadId"]],
@@ -231,7 +231,8 @@ function toPlain(model: ModelName, doc: Plain | null | undefined): Plain | null 
   const source = typeof (doc as { toObject?: () => Plain }).toObject === "function"
     ? (doc as { toObject: () => Plain }).toObject()
     : doc;
-  const { _id, __v, id: _ignored, ...rest } = source;
+  const { _id, __v: _mongooseVersion, id: _ignored, ...rest } = source;
+  void _mongooseVersion;
   void _ignored;
   if (model === "rateLimit") return { ...rest, key: _id };
   return { ...rest, id: _id };
@@ -397,10 +398,19 @@ function orderSpecs(model: ModelName, orderBy: unknown): OrderSpec[] {
   return specs;
 }
 
-function mongoSort(model: ModelName, orderBy: unknown) {
+function mongoSort(model: ModelName, orderBy: unknown): Record<string, 1 | -1> | null {
   const specs = orderSpecs(model, orderBy);
   if (!specs.length || specs.some((spec) => spec.relation)) return null;
-  return Object.fromEntries(specs.map((spec) => [mongoField(model, spec.field), spec.direction === "desc" ? -1 : 1]));
+  const sort: Record<string, 1 | -1> = {};
+  for (const spec of specs) {
+    sort[mongoField(model, spec.field)] = spec.direction === "desc" ? -1 : 1;
+  }
+  return sort;
+}
+
+function oneRecord(data: Plain | Plain[] | undefined): Plain {
+  if (!data || Array.isArray(data)) return {};
+  return data;
 }
 
 function compareValues(left: unknown, right: unknown) {
@@ -648,7 +658,7 @@ function nestedCreates(model: ModelName, data: Plain) {
 
 async function create(model: ModelName, args: QueryArgs, session: ClientSession | null) {
   await connectMongoDB();
-  const { scalars, nested } = nestedCreates(model, args.data ?? {});
+  const { scalars, nested } = nestedCreates(model, oneRecord(args.data));
   const written = writeData(model, scalars);
   if (model !== "rateLimit" && !written.set._id) written.set._id = createId();
   try {
@@ -690,7 +700,7 @@ async function update(model: ModelName, args: QueryArgs, session: ClientSession 
   const filter = await buildFilter(model, args.where, session);
   const existing = await withSession(modelOf(model).findOne(filter).select("_id"), session).lean();
   if (!existing) throw notFound(model);
-  const updateDoc = mongoUpdate(writeData(model, args.data ?? {}));
+  const updateDoc = mongoUpdate(writeData(model, oneRecord(args.data)));
   try {
     if (Object.keys(updateDoc).length) {
       await withSession(
@@ -709,7 +719,7 @@ async function update(model: ModelName, args: QueryArgs, session: ClientSession 
 async function updateMany(model: ModelName, args: QueryArgs, session: ClientSession | null) {
   await connectMongoDB();
   const filter = await buildFilter(model, args.where, session);
-  const updateDoc = mongoUpdate(writeData(model, args.data ?? {}));
+  const updateDoc = mongoUpdate(writeData(model, oneRecord(args.data)));
   if (!Object.keys(updateDoc).length) {
     return { count: await withSession(modelOf(model).countDocuments(filter), session) };
   }
@@ -789,7 +799,7 @@ async function count(model: ModelName, args: QueryArgs = {}, session: ClientSess
 async function aggregate(model: ModelName, args: QueryArgs & Record<string, Record<string, unknown> | undefined>, session: ClientSession | null) {
   await connectMongoDB();
   const filter = await buildFilter(model, args.where, session);
-  const group: Record<string, unknown> = { _id: null };
+  const group: { _id: null; [alias: string]: null | { $sum: string | number } | { $avg: string } | { $min: string } | { $max: string } } = { _id: null };
   const shape: Record<string, Record<string, string>> = {};
   const operators: Record<string, string> = { _sum: "$sum", _avg: "$avg", _min: "$min", _max: "$max" };
   for (const [name, mongo] of Object.entries(operators)) {
@@ -799,7 +809,11 @@ async function aggregate(model: ModelName, args: QueryArgs & Record<string, Reco
     for (const [field, enabled] of Object.entries(fields)) {
       if (!enabled) continue;
       const alias = `${name}_${field}`;
-      group[alias] = { [mongo]: `$${field}` };
+      const path = `$${field}`;
+      if (mongo === "$sum") group[alias] = { $sum: path };
+      else if (mongo === "$avg") group[alias] = { $avg: path };
+      else if (mongo === "$min") group[alias] = { $min: path };
+      else group[alias] = { $max: path };
       shape[name][field] = alias;
     }
   }
@@ -862,7 +876,7 @@ class Delegate {
     return deleteOne(this.model, args, this.session);
   }
   deleteMany(args?: QueryArgs) {
-    return deleteMany(this.model, args, this.session);
+    return deleteMany(this.model, args ?? {}, this.session);
   }
   count(args?: QueryArgs) {
     return count(this.model, args, this.session);
@@ -876,6 +890,11 @@ export class MongoPrisma {
   private readonly delegates = new Map<ModelName, Delegate>();
 
   constructor(private readonly session: ClientSession | null) {}
+
+  /** The MongoDB session when this client is running inside a transaction. */
+  get dbSession() {
+    return this.session;
+  }
 
   private delegate(name: ModelName) {
     let found = this.delegates.get(name);

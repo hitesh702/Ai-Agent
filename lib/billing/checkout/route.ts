@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
       quantity: 1,
       customerNotify: true,
       notes: {
-        product: "CallAI",
+        product: "Smartcall",
         plan,
       },
     });

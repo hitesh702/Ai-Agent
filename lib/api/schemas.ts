@@ -99,7 +99,11 @@ export const leadCreateSchema = z.object({
   followUpReminder: z.boolean().optional(),
 });
 
-export const leadUpdateSchema = leadCreateSchema.partial();
+export const leadUpdateSchema = leadCreateSchema.partial().extend({
+  consentStatus: z.enum(["GRANTED", "DENIED", "WITHDRAWN"]).optional(),
+  consentVersion: z.string().trim().min(1).max(40).optional(),
+  consentSource: z.string().trim().min(1).max(80).optional(),
+});
 
 export const startCallSchema = z.object({
   agentId: idSchema,

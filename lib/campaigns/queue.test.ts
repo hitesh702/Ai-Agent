@@ -21,6 +21,8 @@ import {
 import { applyCampaignCallOutcome, processCampaignQueue } from "./queue";
 
 const suffix = `cq_${Date.now()}`;
+/** 10:00 IST, inside 09:00–21:00, so the suite does not depend on the machine clock. */
+const QUEUE_NOW = new Date("2026-12-14T04:30:00.000Z");
 const userIds: string[] = [];
 
 const config = {
@@ -37,7 +39,7 @@ const config = {
 
 function callingDaysExceptToday() {
   const todayIst = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Kolkata", weekday: "short" })
-    .format(new Date());
+    .format(QUEUE_NOW);
   const today = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(todayIst) + 1;
   return [1, 2, 3, 4, 5, 6, 7].filter((d) => d !== today).join(",");
 }
@@ -53,7 +55,8 @@ const fakeStart = (async (input: Parameters<StartCallFn>[0]) =>
     },
   })) as unknown as StartCallFn;
 
-const tick = (campaignId: string) => processCampaignQueue(campaignId, { startCall: fakeStart });
+const tick = (campaignId: string) =>
+  processCampaignQueue(campaignId, { startCall: fakeStart, now: QUEUE_NOW });
 
 async function setupBusiness(tag: string, leadCount: number) {
   const user = await prisma.user.create({
@@ -69,7 +72,14 @@ async function setupBusiness(tag: string, leadCount: number) {
   const leadIds: string[] = [];
   for (let i = 0; i < leadCount; i++) {
     const lead = await prisma.lead.create({
-      data: { businessId: business.id, name: `Lead ${i}`, phone: `98765${tag.length}${String(i).padStart(4, "0")}` },
+      data: {
+        businessId: business.id,
+        name: `Lead ${i}`,
+        phone: `98765${tag.length}${String(i).padStart(4, "0")}`,
+        consentStatus: "GRANTED",
+        consentAt: new Date("2026-01-01T00:00:00.000Z"),
+        consentVersion: "v1",
+      },
     });
     leadIds.push(lead.id);
   }

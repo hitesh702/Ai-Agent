@@ -19,7 +19,7 @@ export default function HowItWorksPage() {
           </h1>
 
           <p>
-            CallAI uses AI voice agents to call your leads, have natural
+            Smartcall uses AI voice agents to call your leads, have natural
             conversations, answer questions, qualify customers and
             organize the results automatically.
           </p>
@@ -42,7 +42,7 @@ export default function HowItWorksPage() {
           </h2>
 
           <p className="section-description">
-            CallAI automates the complete customer conversation workflow,
+            Smartcall automates the complete customer conversation workflow,
             so your team can spend less time making repetitive calls and
             more time closing opportunities.
           </p>
@@ -70,7 +70,7 @@ export default function HowItWorksPage() {
 
               <h3>
                 Bring your leads
-                <span> into CallAI.</span>
+                <span> into Smartcall.</span>
               </h3>
 
               <p>
@@ -249,7 +249,7 @@ export default function HowItWorksPage() {
                   </div>
 
                   <div>
-                    <strong>CallAI</strong>
+                    <strong>Smartcall</strong>
                     <small>Admissions Assistant</small>
                   </div>
                 </div>
@@ -373,7 +373,7 @@ export default function HowItWorksPage() {
               </h3>
 
               <p>
-                Instead of reading the complete conversation, CallAI
+                Instead of reading the complete conversation, Smartcall
                 creates a concise summary containing the important
                 information from the call.
               </p>

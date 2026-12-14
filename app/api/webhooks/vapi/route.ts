@@ -1,10 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { applyVerifiedVapiWebhook } from "@/lib/telephony/sync";
 import { CALL_WEBHOOK_TOKEN_HEADER } from "@/lib/telephony/webhook-auth";
 import { readWebhookBody, recordWebhookRejection } from "@/lib/telephony/webhook-guard";
 
 /** Legacy Vapi webhook path — kept for existing APP_URL/VAPI_SERVER_URL configs. */
-export async function POST(request: NextRequest) {
+export async function POST(request: Request) {
   const read = await readWebhookBody(request);
   if (!read.ok) {
     return NextResponse.json({ error: read.error }, { status: read.status });

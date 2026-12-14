@@ -1,5 +1,23 @@
 import mongoose, { Schema } from "mongoose";
 import { createId } from "./ids";
+import type {
+  Agent,
+  Appointment,
+  BillingUsage,
+  Business,
+  BusinessKnowledge,
+  Call,
+  CallResult,
+  Campaign,
+  CampaignLead,
+  FollowUp,
+  Lead,
+  PrivacyAuditEvent,
+  RateLimit,
+  RazorpayWebhookEvent,
+  Subscription,
+  User,
+} from "./types";
 
 // Prisma allowed correcting createdAt. Mongoose otherwise locks timestamp fields.
 mongoose.set("timestamps.createdAt.immutable", false);
@@ -8,7 +26,14 @@ function stringId() {
   return { type: String, default: createId } as const;
 }
 
-const userSchema = new Schema(
+function documentSchema(definition: object, options?: object) {
+  // An explicit document type makes Mongoose infer the whole schema definition
+  // and exhausts the TypeScript heap. The model helpers below carry the
+  // document types the rest of the app uses.
+  return new Schema(definition as never, options as never);
+}
+
+const userSchema = documentSchema(
   {
     _id: stringId(),
     name: { type: String, required: true },
@@ -26,11 +51,14 @@ passwordResetExpiresAt: {
   default: null,
 },
     sessionVersion: { type: Number, default: 0 },
+    emailVerifiedAt: { type: Date, default: null },
+    emailVerificationTokenHash: { type: String, default: null },
+    emailVerificationExpiresAt: { type: Date, default: null },
   },
   { collection: "users", timestamps: true },
 );
 
-const businessSchema = new Schema(
+const businessSchema = documentSchema(
   {
     _id: stringId(),
     ownerId: { type: String, required: true, index: true },
@@ -47,7 +75,7 @@ const businessSchema = new Schema(
     callingDays: { type: String, default: "1,2,3,4,5,6" },
     maxFollowUpAttempts: { type: Number, default: 3 },
     callQueueLockedUntil: { type: Date, default: null },
-    recordingEnabled: { type: Boolean, default: true },
+    recordingEnabled: { type: Boolean, default: false },
     recordingDisclosureEnabled: { type: Boolean, default: true },
     recordingDisclosureText: { type: String, default: null },
     aiDisclosureEnabled: { type: Boolean, default: true },
@@ -57,7 +85,7 @@ const businessSchema = new Schema(
   { collection: "businesses", timestamps: true },
 );
 
-const businessKnowledgeSchema = new Schema(
+const businessKnowledgeSchema = documentSchema(
   {
     _id: stringId(),
     businessId: { type: String, required: true, index: true },
@@ -71,7 +99,7 @@ const businessKnowledgeSchema = new Schema(
 businessKnowledgeSchema.index({ businessId: 1, category: 1 });
 businessKnowledgeSchema.index({ businessId: 1, active: 1 });
 
-const agentSchema = new Schema(
+const agentSchema = documentSchema(
   {
     _id: stringId(),
     businessId: { type: String, required: true, index: true },
@@ -86,7 +114,7 @@ const agentSchema = new Schema(
 );
 agentSchema.index({ businessId: 1, active: 1 });
 
-const leadSchema = new Schema(
+const leadSchema = documentSchema(
   {
     _id: stringId(),
     businessId: { type: String, required: true, index: true },
@@ -117,7 +145,7 @@ leadSchema.index({ businessId: 1, phone: 1 });
 leadSchema.index({ businessId: 1, createdAt: 1 });
 leadSchema.index({ businessId: 1, doNotCall: 1 });
 
-const callSchema = new Schema(
+const callSchema = documentSchema(
   {
     _id: stringId(),
     businessId: { type: String, required: true, index: true },
@@ -146,7 +174,7 @@ callSchema.index(
 callSchema.index({ businessId: 1, status: 1 });
 callSchema.index({ businessId: 1, createdAt: 1 });
 
-const callResultSchema = new Schema(
+const callResultSchema = documentSchema(
   {
     _id: stringId(),
     callId: { type: String, required: true, unique: true },
@@ -165,7 +193,7 @@ const callResultSchema = new Schema(
   { collection: "call_results", timestamps: { createdAt: true, updatedAt: false } },
 );
 
-const appointmentSchema = new Schema(
+const appointmentSchema = documentSchema(
   {
     _id: stringId(),
     businessId: { type: String, required: true, index: true },
@@ -184,7 +212,7 @@ const appointmentSchema = new Schema(
 );
 appointmentSchema.index({ businessId: 1, date: 1 });
 
-const campaignSchema = new Schema(
+const campaignSchema = documentSchema(
   {
     _id: stringId(),
     businessId: { type: String, required: true, index: true },
@@ -209,7 +237,7 @@ const campaignSchema = new Schema(
 campaignSchema.index({ businessId: 1, status: 1 });
 campaignSchema.index({ status: 1 });
 
-const campaignLeadSchema = new Schema(
+const campaignLeadSchema = documentSchema(
   {
     _id: stringId(),
     campaignId: { type: String, required: true, index: true },
@@ -225,7 +253,7 @@ const campaignLeadSchema = new Schema(
 campaignLeadSchema.index({ campaignId: 1, leadId: 1 }, { unique: true });
 campaignLeadSchema.index({ campaignId: 1, status: 1 });
 
-const followUpSchema = new Schema(
+const followUpSchema = documentSchema(
   {
     _id: stringId(),
     businessId: { type: String, required: true },
@@ -246,7 +274,7 @@ followUpSchema.index({ businessId: 1, status: 1, scheduledAt: 1 });
 followUpSchema.index({ leadId: 1, status: 1 });
 followUpSchema.index({ scheduledAt: 1, status: 1 });
 
-const subscriptionSchema = new Schema(
+const subscriptionSchema = documentSchema(
   {
     _id: stringId(),
     businessId: { type: String, required: true, index: true },
@@ -265,7 +293,7 @@ const subscriptionSchema = new Schema(
 );
 subscriptionSchema.index({ businessId: 1, status: 1 });
 
-const razorpayWebhookEventSchema = new Schema(
+const razorpayWebhookEventSchema = documentSchema(
   {
     _id: { type: String, required: true },
     event: { type: String, required: true },
@@ -287,7 +315,7 @@ const razorpayWebhookEventSchema = new Schema(
 
 razorpayWebhookEventSchema.index({ status: 1, receivedAt: 1 });
 
-const billingUsageSchema = new Schema(
+const billingUsageSchema = documentSchema(
   {
     _id: stringId(),
     businessId: { type: String, required: true, index: true },
@@ -301,7 +329,7 @@ const billingUsageSchema = new Schema(
 );
 billingUsageSchema.index({ businessId: 1, periodStart: 1, periodEnd: 1 }, { unique: true });
 
-const rateLimitSchema = new Schema(
+const rateLimitSchema = documentSchema(
   {
     _id: { type: String, required: true },
     count: { type: Number, default: 0 },
@@ -310,7 +338,7 @@ const rateLimitSchema = new Schema(
   { collection: "rate_limits", timestamps: false },
 );
 
-const privacyAuditEventSchema = new Schema(
+const privacyAuditEventSchema = documentSchema(
   {
     _id: stringId(),
     businessId: { type: String, required: true },
@@ -324,47 +352,32 @@ const privacyAuditEventSchema = new Schema(
 privacyAuditEventSchema.index({ businessId: 1, createdAt: 1 });
 privacyAuditEventSchema.index({ createdAt: 1 });
 
-function model<T>(name: string, schema: Schema) {
-  return (mongoose.models[name] as mongoose.Model<T>) || mongoose.model<T>(name, schema);
+function model<T>(name: string, schema: Schema): mongoose.Model<T> {
+  const existing = mongoose.models[name] as mongoose.Model<T> | undefined;
+  if (existing) return existing;
+  return mongoose.model(name, schema) as unknown as mongoose.Model<T>;
 }
 
-export const UserModel = model("User", userSchema);
-export const BusinessModel = model("Business", businessSchema);
-export const BusinessKnowledgeModel = model("BusinessKnowledge", businessKnowledgeSchema);
-export const AgentModel = model("Agent", agentSchema);
-export const LeadModel = model("Lead", leadSchema);
-export const CallModel = model("Call", callSchema);
-export const CallResultModel = model("CallResult", callResultSchema);
-export const AppointmentModel = model("Appointment", appointmentSchema);
-export const CampaignModel = model("Campaign", campaignSchema);
-export const CampaignLeadModel = model("CampaignLead", campaignLeadSchema);
-export const FollowUpModel = model("FollowUp", followUpSchema);
-export const SubscriptionModel = model("Subscription", subscriptionSchema);
-export const RazorpayWebhookEventModel = model( "RazorpayWebhookEvent", razorpayWebhookEventSchema,);
-export const BillingUsageModel = model("BillingUsage", billingUsageSchema);
-export const RateLimitModel = model("RateLimit", rateLimitSchema);
-export const PrivacyAuditEventModel = model("PrivacyAuditEvent", privacyAuditEventSchema);
+export const UserModel = model<User>("User", userSchema);
+export const BusinessModel = model<Business>("Business", businessSchema);
+export const BusinessKnowledgeModel = model<BusinessKnowledge>("BusinessKnowledge", businessKnowledgeSchema);
+export const AgentModel = model<Agent>("Agent", agentSchema);
+export const LeadModel = model<Lead>("Lead", leadSchema);
+export const CallModel = model<Call>("Call", callSchema);
+export const CallResultModel = model<CallResult>("CallResult", callResultSchema);
+export const AppointmentModel = model<Appointment>("Appointment", appointmentSchema);
+export const CampaignModel = model<Campaign>("Campaign", campaignSchema);
+export const CampaignLeadModel = model<CampaignLead>("CampaignLead", campaignLeadSchema);
+export const FollowUpModel = model<FollowUp>("FollowUp", followUpSchema);
+export const SubscriptionModel = model<Subscription>("Subscription", subscriptionSchema);
+export const RazorpayWebhookEventModel = model<RazorpayWebhookEvent>("RazorpayWebhookEvent", razorpayWebhookEventSchema);
+export const BillingUsageModel = model<BillingUsage>("BillingUsage", billingUsageSchema);
+export const RateLimitModel = model<RateLimit>("RateLimit", rateLimitSchema);
+export const PrivacyAuditEventModel = model<PrivacyAuditEvent>("PrivacyAuditEvent", privacyAuditEventSchema);
 
-type MongoModel = mongoose.Model<any>;
+type MongoModel = mongoose.Model<Record<string, unknown>>;
 
-export const MODEL_MAP: {
-  user: MongoModel;
-  business: MongoModel;
-  businessKnowledge: MongoModel;
-  agent: MongoModel;
-  lead: MongoModel;
-  call: MongoModel;
-  callResult: MongoModel;
-  appointment: MongoModel;
-  campaign: MongoModel;
-  campaignLead: MongoModel;
-  followUp: MongoModel;
-  subscription: MongoModel;
-  razorpayWebhookEvent: MongoModel;
-  billingUsage: MongoModel;
-  rateLimit: MongoModel;
-  privacyAuditEvent: MongoModel;
-} = {
+export const MODEL_MAP = {
   user: UserModel,
   business: BusinessModel,
   businessKnowledge: BusinessKnowledgeModel,
@@ -381,6 +394,24 @@ export const MODEL_MAP: {
   billingUsage: BillingUsageModel,
   rateLimit: RateLimitModel,
   privacyAuditEvent: PrivacyAuditEventModel,
-};
+} as unknown as Record<
+  | "user"
+  | "business"
+  | "businessKnowledge"
+  | "agent"
+  | "lead"
+  | "call"
+  | "callResult"
+  | "appointment"
+  | "campaign"
+  | "campaignLead"
+  | "followUp"
+  | "subscription"
+  | "razorpayWebhookEvent"
+  | "billingUsage"
+  | "rateLimit"
+  | "privacyAuditEvent",
+  MongoModel
+>;
 
 export type ModelName = keyof typeof MODEL_MAP;

@@ -19,12 +19,16 @@ export type SecurityEvent =
   | "csrf.rejected"
   | "rate_limit.exceeded"
   | "rate_limit.error"
+  | "webhook.received"
+  | "webhook.completed"
   | "webhook.rejected"
   | "cron.rejected"
   | "recording.blocked"
   | "provider.error"
   | "server.error"
-  | "privacy.audit";
+  | "privacy.audit"
+  | "email.failed"
+  | "billing.payment_failed";
 
 const SENSITIVE_KEY =
   /pass(word)?|token|secret|authorization|cookie|api[-_]?key|phone|transcript|recording|email|summary|body|payload/i;

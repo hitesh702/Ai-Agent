@@ -7,6 +7,8 @@ import {
   requireApiBusiness,
 } from "@/lib/api/http";
 import { leadUpdateSchema } from "@/lib/api/schemas";
+import { setLeadConsent } from "@/lib/privacy/opt-out";
+import { ConsentStatus } from "@prisma/client";
 import { withPrivateRecording } from "@/lib/calls/recording";
 import { prisma } from "@/lib/db";
 import {
@@ -43,7 +45,7 @@ export async function GET(_request: Request, context: Ctx) {
 export async function PUT(request: Request, context: Ctx) {
   try {
     const id = parseId((await context.params).id);
-    const { business } = await requireApiBusiness();
+    const { session, business } = await requireApiBusiness();
     const body = await parseJsonBody(request, leadUpdateSchema);
 
     const existing = await prisma.lead.findFirst({
@@ -51,7 +53,20 @@ export async function PUT(request: Request, context: Ctx) {
     });
     if (!existing) throw new ApiError(404, "Lead not found");
 
-    const { followUpAt, followUpNote, followUpReminder, ...rest } = body;
+    const { followUpAt, followUpNote, followUpReminder, consentStatus, consentVersion, consentSource, ...rest } = body;
+    if (consentStatus) {
+      if (consentStatus === "GRANTED" && !consentVersion) {
+        throw new ApiError(400, "Consent version is required when consent is granted.");
+      }
+      await setLeadConsent({
+        businessId: business.id,
+        leadId: existing.id,
+        actorUserId: session.userId,
+        status: ConsentStatus[consentStatus],
+        source: consentSource,
+        version: consentVersion,
+      });
+    }
 
     if (followUpAt === null) {
       await cancelActiveFollowUpsForLead({

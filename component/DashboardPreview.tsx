@@ -22,7 +22,7 @@ export default function DashboardPreview() {
         <div className="dashboard-mockup">
           <div className="mockup-topbar">
             <strong>
-              CallAI Dashboard
+              Smartcall Dashboard
             </strong>
 
             <span>

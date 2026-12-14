@@ -79,7 +79,7 @@ export const CALL_SUMMARY_JSON_SCHEMA = {
   },
 } as const;
 
-export const CALL_SUMMARY_SYSTEM_PROMPT = `You are a call-analysis assistant for CallAI.
+export const CALL_SUMMARY_SYSTEM_PROMPT = `You are a call-analysis assistant for Smartcall.
 
 Analyze the completed customer conversation and extract only information supported by the transcript.
 Never invent customer information.

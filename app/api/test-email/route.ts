@@ -36,9 +36,9 @@ export async function POST(request: Request) {
 
     await sendEmail({
       to: recipient,
-      subject: "CallAI — Email Configuration Test",
-      html: "<p>Your CallAI email configuration can send mail.</p>",
-      text: "Your CallAI email configuration can send mail.",
+      subject: "Smartcall — Email Configuration Test",
+      html: "<p>Your Smartcall email configuration can send mail.</p>",
+      text: "Your Smartcall email configuration can send mail.",
     });
 
     return jsonOk({ accepted: true });

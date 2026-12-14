@@ -48,19 +48,28 @@ export class PrismaClientKnownRequestError extends Error {
 
 type WhereInput = Record<string, unknown>;
 
+function nullSentinel(label: string) {
+  return { toString: () => label };
+}
+
 export const Prisma = {
   PrismaClientKnownRequestError,
-  DbNull: Symbol.for("Prisma.DbNull"),
-  JsonNull: Symbol.for("Prisma.JsonNull"),
+  DbNull: nullSentinel("Prisma.DbNull"),
+  JsonNull: nullSentinel("Prisma.JsonNull"),
+  AnyNull: nullSentinel("Prisma.AnyNull"),
 };
 
+// Values and types share the Prisma name, which requires a namespace merge.
+// eslint-disable-next-line @typescript-eslint/no-namespace
 export namespace Prisma {
   export type TransactionClient = import("@/lib/db").MongoDbClient;
   export type AppointmentWhereInput = WhereInput;
   export type AppointmentInclude = Record<string, unknown>;
   export type CallWhereInput = WhereInput;
   export type CallResultWhereInput = WhereInput;
-  export type AppointmentGetPayload<_T = unknown> = import("./types").Appointment & {
-    lead: Pick<import("./types").Lead, "id" | "name" | "phone" | "email">;
-  };
+  export type AppointmentGetPayload<T> = [T] extends [never]
+    ? never
+    : import("./types").Appointment & {
+        lead: Pick<import("./types").Lead, "id" | "name" | "phone" | "email">;
+      };
 }

@@ -6,6 +6,7 @@ import {
 } from "@/lib/api/http";
 import { leadCreateSchema } from "@/lib/api/schemas";
 import { withPrivateRecording } from "@/lib/calls/recording";
+import { withLeadCapacity } from "@/lib/billing/capacity";
 import { prisma } from "@/lib/db";
 
 export async function GET() {
@@ -35,8 +36,7 @@ export async function POST(request: Request) {
   try {
     const { business } = await requireApiBusiness();
     const body = await parseJsonBody(request, leadCreateSchema);
-
-    const lead = await prisma.lead.create({
+    const lead = await withLeadCapacity(business.id, 1, () => prisma.lead.create({
       data: {
         businessId: business.id,
         name: body.name,
@@ -51,7 +51,7 @@ export async function POST(request: Request) {
         followUpNote: body.followUpNote ?? null,
         followUpReminder: body.followUpReminder ?? false,
       },
-    });
+    }));
 
     return jsonOk(lead, 201);
   } catch (error) {

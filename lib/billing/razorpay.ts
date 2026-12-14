@@ -15,6 +15,10 @@ export function getRazorpayClient(): Razorpay {
     );
   }
 
+  if (process.env.NODE_ENV === "production" && !keyId.startsWith("rzp_test_")) {
+    throw new Error("RAZORPAY_KEY_ID must be a Razorpay Test Mode key in production");
+  }
+
   if (!razorpayClient) {
     razorpayClient = new Razorpay({
       key_id: keyId,

@@ -79,6 +79,7 @@ export function LeadList({
             <th scope="col">Phone</th>
             <th scope="col">Email</th>
             <th scope="col">Lead Status</th>
+            <th scope="col">Consent</th>
             <th scope="col">Last Call</th>
             <th scope="col">Follow-up</th>
             <th scope="col">Assigned To</th>

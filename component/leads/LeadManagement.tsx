@@ -454,6 +454,16 @@ export function LeadManagement({
         onStatusChange={(status) => {
           if (detailsLead) void handleStatusChange(detailsLead, status);
         }}
+        onConsentSaved={(updated) => {
+          setLeads((prev) =>
+            prev.map((lead) =>
+              lead.id === updated.id
+                ? { ...lead, ...updated, callHistory: lead.callHistory, aiSummary: lead.aiSummary }
+                : lead,
+            ),
+          );
+          setDetailsLead(updated);
+        }}
       />
 
       {toast ? (

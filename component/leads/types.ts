@@ -64,6 +64,9 @@ export type AiSummary = {
   followUp: string;
 };
 
+export const CONSENT_STATUSES = ["UNKNOWN", "GRANTED", "DENIED", "WITHDRAWN"] as const;
+export type ConsentStatusUi = (typeof CONSENT_STATUSES)[number];
+
 export type LeadRecord = {
   id: string;
   firstName: string;
@@ -86,6 +89,11 @@ export type LeadRecord = {
   callHistory: CallHistoryItem[];
   aiSummary: AiSummary | null;
   activeCallId?: string | null;
+  consentStatus: ConsentStatusUi;
+  consentAt: string | null;
+  consentVersion: string | null;
+  consentSource: string | null;
+  doNotCall: boolean;
 };
 
 export type LeadFormValues = {

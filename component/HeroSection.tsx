@@ -19,7 +19,7 @@ export default function HeroSection() {
           </h1>
 
           <p className="hero-lead">
-            CallAI uses AI voice agents to call, qualify and
+            Smartcall uses AI voice agents to call, qualify and
             follow up with your leads — in Hindi, Hinglish and
             English.
           </p>

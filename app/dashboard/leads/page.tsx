@@ -35,6 +35,7 @@ export default async function LeadsPage() {
       createdAt: lead.createdAt.toISOString(),
       updatedAt: lead.updatedAt.toISOString(),
       followUpAt: lead.followUpAt?.toISOString() ?? null,
+      consentAt: lead.consentAt?.toISOString() ?? null,
       calls: lead.calls.map((call) => ({
         ...call,
         createdAt: call.createdAt.toISOString(),

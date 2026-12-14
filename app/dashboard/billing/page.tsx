@@ -63,10 +63,14 @@ const subscription = usage.subscription;
       <section className="dash-panel billing-current">
         <div>
           <span className="billing-eyebrow">Current Plan</span>
-          <h2>{usage.plan ? planLabel(usage.plan) : "No plan"}</h2>
+          <h2>{subscription?.plan ? planLabel(subscription.plan) : "No plan"}</h2>
           <p>
-            {usage.hasActiveSubscription && subscription
-              ? `Subscription status: ${subscription.status.replace("_", " ").toLowerCase()}`
+            {subscription
+              ? `Subscription status: ${
+                  subscription.status === "ACTIVE" && !subscription.isActive
+                    ? "expired"
+                    : subscription.status.replaceAll("_", " ").toLowerCase()
+                }`
               : "Choose Starter or Growth and pay with Razorpay to unlock calling minutes and leads."}
           </p>
         </div>

@@ -9,15 +9,22 @@ const plusJakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "CallAI — AI Voice Calling Agent for Businesses",
+  metadataBase: new URL("https://smartcall.in"),
+  title: "Smartcall — AI Voice Calling Agent for Businesses",
   description:
-    "CallAI helps businesses automatically call leads, have natural Hindi/Hinglish/English conversations, qualify leads, summarize calls and schedule follow-ups.",
+    "Smartcall helps businesses automatically call leads, have natural Hindi/Hinglish/English conversations, qualify leads, summarize calls and schedule follow-ups.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${plusJakarta.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col">{children}</body>
-    </html>
+   <html
+  lang="en"
+  data-scroll-behavior="smooth"
+  className={`${plusJakarta.variable} h-full antialiased`}
+>
+  <body className="min-h-full flex flex-col">
+    {children}
+  </body>
+</html>
   );
 }

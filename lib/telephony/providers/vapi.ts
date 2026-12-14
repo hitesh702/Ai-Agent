@@ -14,7 +14,21 @@ import {
   buildAppointmentTools,
   NO_BOOKING_RULE,
 } from "@/lib/appointments/agent-tools";
-import { CALL_WEBHOOK_TOKEN_HEADER, callWebhookToken } from "@/lib/telephony/webhook-auth";
+import { callWebhookToken } from "@/lib/telephony/webhook-auth";
+import {
+  savedAssistantCallPreview,
+  savedAssistantFailureMessage,
+  savedAssistantMigration,
+  vapiCallServer,
+} from "@/lib/telephony/vapi-outbound";
+import {
+  classifyProviderStartFailure,
+  invalidPhoneNumberIdError,
+  isProviderUuid,
+  ProviderStartError,
+  readProviderErrorBody,
+  sanitizeProviderText,
+} from "@/lib/telephony/provider-errors";
 
 function asString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
@@ -50,10 +64,54 @@ export class VapiTelephonyProvider implements TelephonyProvider {
     };
   }
 
+  validateOutboundConfig(): void {
+    const { phoneNumberId } = this.getConfig();
+    if (!isProviderUuid(phoneNumberId)) {
+      throw invalidPhoneNumberIdError();
+    }
+  }
+
   async startOutboundCall(
     input: StartOutboundCallInput,
   ): Promise<{ providerCallId: string }> {
     const config = this.getConfig();
+    const migration = savedAssistantMigration();
+    if (!migration.ok) {
+      throw new ProviderStartError(
+        {
+          code: migration.code,
+          httpStatus: 503,
+          message: savedAssistantFailureMessage(migration.code),
+        },
+        { stage: "configuration", providerMessage: migration.code },
+      );
+    }
+    if (migration.mode === "saved") {
+      const assistantId = process.env.VAPI_ASSISTANT_ID?.trim() ?? "";
+      const webhookToken = callWebhookToken(input.callId);
+      if (!webhookToken) {
+        throw new ProviderStartError(
+          {
+            code: "missing_webhook_secret",
+            httpStatus: 503,
+            message: "Saved assistant mode needs AUTH_SECRET to sign the per-call token. The call was not placed.",
+          },
+          { stage: "configuration", providerMessage: "missing_call_token" },
+        );
+      }
+      return this.postCall(
+        config.apiKey,
+        savedAssistantCallPreview({
+          assistantId,
+          phoneNumberId: config.phoneNumberId,
+          callId: input.callId,
+          customerNumber: input.customerNumber,
+          customerName: input.customerName,
+          callWebhookToken: webhookToken,
+        }),
+      );
+    }
+
     const serverUrl = input.serverUrl || config.serverUrl;
     const timeZone = input.business.timezone || "Asia/Kolkata";
     const now = new Date();
@@ -62,10 +120,16 @@ export class VapiTelephonyProvider implements TelephonyProvider {
       ? buildAppointmentTools({ callId: input.callId, serverUrl })
       : [];
     const webhookToken = callWebhookToken(input.callId);
+    const callServer = vapiCallServer(serverUrl, webhookToken);
 
+    const greeting = buildAgentFirstMessage(input);
+    const opening = input.opening?.trim();
+    // Vapi records from connect, before firstMessage, and the API default is
+    // true. Both the deprecated field and artifactPlan must be false. The
+    // input flag cannot turn recording on.
     const assistant = {
       name: input.agent.name,
-      firstMessage: buildAgentFirstMessage(input),
+      firstMessage: opening ? `${opening} ${greeting}` : greeting,
       model: {
         provider: "openai",
         model: "gpt-4o",
@@ -88,6 +152,11 @@ export class VapiTelephonyProvider implements TelephonyProvider {
         voiceId: input.agent.voice || "sarah",
       },
       firstMessageMode: "assistant-speaks-first",
+      recordingEnabled: false,
+      artifactPlan: {
+        recordingEnabled: false,
+        videoRecordingEnabled: false,
+      },
       // Allow the customer to interrupt; assistant should stop and listen.
       interruptionsEnabled: true,
       maxDurationSeconds: 600,
@@ -146,48 +215,50 @@ export class VapiTelephonyProvider implements TelephonyProvider {
           "Set optOut true only when the customer explicitly asks never to be called again; a plain 'not interested' is NOT an opt-out.",
         ].join(" "),
       },
-      ...(serverUrl
-        ? {
-            server: {
-              url: `${serverUrl.replace(/\/$/, "")}/api/webhooks/vapi`,
-              timeoutSeconds: 20,
-              ...(webhookToken
-                ? { headers: { [CALL_WEBHOOK_TOKEN_HEADER]: webhookToken } }
-                : {}),
-            },
-          }
-        : {}),
+      ...(callServer ? { server: callServer } : {}),
     };
 
+    return this.postCall(config.apiKey, {
+      phoneNumberId: config.phoneNumberId,
+      customer: {
+        number: input.customerNumber,
+        name: input.customerName,
+      },
+      assistant,
+    });
+  }
+
+  private async postCall(apiKey: string, body: unknown): Promise<{ providerCallId: string }> {
     const response = await fetch("https://api.vapi.ai/call", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${config.apiKey}`,
+        Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        phoneNumberId: config.phoneNumberId,
-        customer: {
-          number: input.customerNumber,
-          name: input.customerName,
-        },
-        assistant,
-      }),
+      body: JSON.stringify(body),
     });
 
-    const data = (await response.json().catch(() => ({}))) as {
-      id?: string;
-      message?: string;
-      error?: string;
-    };
+    const data = (await response.json().catch(() => ({}))) as { id?: unknown };
+    const providerCallId = typeof data.id === "string" ? data.id.trim() : "";
 
-    if (!response.ok || !data.id) {
-      throw new Error(
-        data.message || data.error || `Vapi call failed (${response.status})`,
+    if (!response.ok || !providerCallId) {
+      const parsed = readProviderErrorBody(data);
+      const providerMessage = sanitizeProviderText(
+        parsed.message || `Vapi call failed (${response.status})`,
       );
+      const failure = classifyProviderStartFailure({
+        httpStatus: response.status,
+        message: parsed.message || `Vapi call failed (${response.status})`,
+        errorType: parsed.errorType,
+      });
+      throw new ProviderStartError(failure, {
+        stage: "create_call",
+        providerStatus: response.status,
+        providerMessage,
+      });
     }
 
-    return { providerCallId: data.id };
+    return { providerCallId };
   }
 
   /**

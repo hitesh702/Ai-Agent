@@ -14,3 +14,8 @@ function getClient() {
 export type MongoDbClient = PrismaClient;
 
 export const prisma = getClient() as unknown as PrismaClient;
+
+/** Runs a MongoDB transaction with the runtime client, including its session handle. */
+export function runInTransaction<T>(fn: (tx: MongoPrisma) => Promise<T>): Promise<T> {
+  return getClient().$transaction(fn);
+}

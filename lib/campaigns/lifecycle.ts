@@ -1,8 +1,9 @@
-import { CampaignLeadStatus, CampaignStatus, LeadStatus } from "@prisma/client";
+import { CampaignLeadStatus, CampaignStatus } from "@prisma/client";
 import type { z } from "zod";
 import { ApiError } from "@/lib/api/http";
 import { campaignConfigSchema, type campaignCreateSchema } from "@/lib/api/schemas";
 import { prisma } from "@/lib/db";
+import { callableLeadWhere } from "@/lib/privacy/contact";
 import { processCampaignQueue } from "./queue";
 
 export type CampaignInput = z.output<typeof campaignCreateSchema>;
@@ -141,7 +142,7 @@ export async function getCampaignReadiness(businessId: string, campaignId: strin
         campaignId,
         status: CampaignLeadStatus.PENDING,
         attempts: { lt: campaign.maxAttempts },
-        lead: { businessId, doNotCall: false, status: { not: LeadStatus.NOT_INTERESTED } },
+        lead: { businessId, ...callableLeadWhere() },
       },
     }),
     prisma.campaignLead.count({

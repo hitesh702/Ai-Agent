@@ -1,4 +1,3 @@
-import { redirect } from "next/navigation";
 import { BusinessForm } from "@/component/BusinessForm";
 import { getCurrentWorkspace } from "@/lib/workspace";
 import "../../auth.css";
@@ -11,7 +10,7 @@ export default async function BusinessOnboardingPage() {
       <div className="auth-card auth-card-wide">
         <div className="auth-logo">
           <span>C</span>
-          CallAI
+          Smartcall
         </div>
         <h1>Complete your business profile</h1>
         <p className="auth-subtitle">

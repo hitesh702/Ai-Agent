@@ -1,4 +1,4 @@
-import "./    HowItWorks.css";
+import "./HowItWorks.css";
 export default function HowItWorks() {
   const steps = [
     {
@@ -40,7 +40,7 @@ export default function HowItWorks() {
           </h2>
 
           <p>
-            CallAI handles the first conversation so your team
+            Smartcall handles the first conversation so your team
             can focus on the leads that actually need attention.
           </p>
         </div>

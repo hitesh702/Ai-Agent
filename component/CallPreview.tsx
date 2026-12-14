@@ -1,10 +1,10 @@
 export function CallPreview() {
   return (
-    <div className="call-preview" aria-label="CallAI live call preview">
+    <div className="call-preview" aria-label="Smartcall live call preview">
       <div className="call-preview-top">
         <div className="call-preview-brand">
           <span className="call-preview-dot" aria-hidden="true" />
-          CallAI
+          Smartcall
         </div>
         <div className="call-preview-live">
           <span className="pulse" aria-hidden="true" />

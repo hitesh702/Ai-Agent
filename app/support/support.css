@@ -1,13 +1,22 @@
 
-/* =================================
-   CALLAI SUPPORT PAGE
-================================= */
+
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: #080b14 !important;
+}
+
+body {
+  overflow-x: hidden;
+}
 
 .support-page {
   min-height: 100vh;
   background: #080b14;
   color: #f8fafc;
-  font-family: Arial, Helvetica, sans-serif;
+    font-family: "Poppins", sans-serif;
   overflow: hidden;
 }
 
@@ -61,14 +70,66 @@
   color: #60a5fa;
 }
 
-.support-home-link {
-  color: #cbd5e1;
-  font-size: 14px;
-  transition: color 0.2s;
+/* BACK TO HOME BUTTON */
+
+.support-home-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 11px 19px;
+
+  border: 1px solid rgba(96, 165, 250, 0.3);
+  border-radius: 10px;
+
+  background: linear-gradient(
+    135deg,
+    rgba(37, 99, 235, 0.16),
+    rgba(124, 58, 237, 0.13)
+  );
+
+  color: #dbeafe;
+  font-family: "Poppins", sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+
+  transition: all 0.3s ease;
 }
 
-.support-home-link:hover {
-  color: #60a5fa;
+.home-btn-icon {
+  font-size: 19px;
+  line-height: 1;
+}
+
+.home-btn-arrow {
+  font-size: 17px;
+  transition: transform 0.3s ease;
+}
+
+.support-home-btn:hover {
+  background: linear-gradient(135deg, #2563eb, #7c3aed);
+  color: #ffffff;
+  border-color: #60a5fa;
+  transform: translateY(-2px);
+  box-shadow: 0 7px 22px rgba(37, 99, 235, 0.25);
+}
+
+.support-home-btn:hover .home-btn-arrow {
+  transform: translateX(4px);
+}
+
+/* MOBILE RESPONSIVE */
+
+@media (max-width: 600px) {
+  .support-home-btn {
+    padding: 9px 12px;
+    gap: 7px;
+    font-size: 11px;
+  }
+
+  .home-btn-icon {
+    font-size: 16px;
+  }
 }
 
 /* HERO */
@@ -128,6 +189,7 @@
 
 .support-status-dot {
   width: 7px;
+  margin-top: 20px;
   height: 7px;
   border-radius: 50%;
   background: #60a5fa;
@@ -137,7 +199,7 @@
 .support-hero h1 {
   margin: 30px 0 20px;
   font-size: clamp(43px, 7vw, 76px);
-  font-weight: 800;
+  font-weight: 730;
   line-height: 1.1;
   letter-spacing: -3px;
 }
@@ -151,7 +213,7 @@
 
 .support-hero-content > p {
   max-width: 650px;
-  margin: auto;
+  margin: 10px 0 0px;;
   color: #94a3b8;
   font-size: 16px;
   line-height: 1.9;
@@ -182,7 +244,7 @@
 .support-email {
   margin-top: 20px;
   color: #64748b;
-  font-size: 13px;
+  font-size: 15px;
 }
 
 .support-email a {

@@ -12,7 +12,7 @@
 import "dotenv/config";
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { CallStatus } from "@prisma/client";
+import { CallStatus, SubscriptionStatus } from "@prisma/client";
 import { SignJWT } from "jose";
 import { prisma } from "../../lib/db";
 import { CALL_WEBHOOK_TOKEN_HEADER, callWebhookToken } from "../../lib/telephony/webhook-auth";
@@ -91,6 +91,22 @@ async function register(label: string) {
   return { cookie, userId: body.data.user.id, businessId: body.data.business.id, businessName };
 }
 
+/** Paid access for tests that create leads. Production routes still enforce the subscription. */
+async function grantActiveSubscription(businessId: string) {
+  const currentPeriodStart = new Date(Date.now() - 60 * 60 * 1000);
+  const currentPeriodEnd = new Date(currentPeriodStart);
+  currentPeriodEnd.setUTCMonth(currentPeriodEnd.getUTCMonth() + 1);
+  await prisma.subscription.create({
+    data: {
+      businessId,
+      plan: "GROWTH",
+      status: SubscriptionStatus.ACTIVE,
+      currentPeriodStart,
+      currentPeriodEnd,
+    },
+  });
+}
+
 async function seed(label: string): Promise<Tenant> {
   const account = await register(label);
   const businessId = account.businessId;
@@ -128,9 +144,7 @@ async function seed(label: string): Promise<Tenant> {
   const followUp = await prisma.followUp.create({
     data: { businessId, leadId: lead.id, scheduledAt: new Date(Date.now() - 60_000) },
   });
-  if (label === "B") {
-    await prisma.subscription.create({ data: { businessId, plan: "GROWTH", status: "ACTIVE" } });
-  }
+  await grantActiveSubscription(businessId);
   return {
     ...account,
     leadId: lead.id,
@@ -280,12 +294,19 @@ describe("tenant isolation over HTTP", () => {
     const u = usage.json?.data as { plan: string | null; leadsUsed: number; callsUsed: number; minutesUsed: number };
     assert.deepEqual(
       [u.plan, u.leadsUsed, u.callsUsed, u.minutesUsed],
-      [null, 1, 1, 3],
-      "A has no subscription of its own, and B's businessId does not change the counts",
+      ["GROWTH", 1, 1, 3],
+      "A sees its own subscription, and B's businessId does not change the counts",
     );
 
+    const [aSub, bSub] = await Promise.all([
+      prisma.subscription.findFirstOrThrow({ where: { businessId: A.businessId }, orderBy: { createdAt: "desc" } }),
+      prisma.subscription.findFirstOrThrow({ where: { businessId: B.businessId }, orderBy: { createdAt: "desc" } }),
+    ]);
     const sub = await http("GET", `/api/billing/subscription?businessId=${B.businessId}`, { cookie: A.cookie });
-    assert.deepEqual(sub.json?.data, { subscription: null, plan: null }, "B's GROWTH subscription is not visible");
+    const seen = sub.json?.data as { plan: string | null; subscription: { id: string } | null };
+    assert.equal(seen.plan, "GROWTH");
+    assert.equal(seen.subscription?.id, aSub.id, "A sees its own subscription");
+    assert.notEqual(seen.subscription?.id, bSub.id, "B's GROWTH subscription is not visible");
 
     const bUsage = await http("GET", "/api/billing/usage", { cookie: B.cookie });
     assert.equal((bUsage.json?.data as { leadsUsed: number }).leadsUsed, 2);

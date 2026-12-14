@@ -1,6 +1,7 @@
 import { LeadStatus } from "@prisma/client";
 import { ApiError, handleApiError, jsonError, jsonOk } from "@/lib/api/http";
-import { prisma } from "@/lib/db";
+import { reserveLeadSlots, type CapacityHold } from "@/lib/billing/capacity";
+import { runInTransaction } from "@/lib/db";
 import { describeError, securityLog } from "@/lib/security/log";
 import {
   CSV_IMPORT_MAX_BYTES,
@@ -62,15 +63,24 @@ export async function importCsvLeads(
   text: string,
   confirm: boolean,
 ): Promise<CsvImportResult> {
-  return prisma.$transaction(async (tx) => {
+  const reservation: { hold: CapacityHold | null } = { hold: null };
+  try {
+    const result = await runInTransaction(async (tx) => {
+    reservation.hold = null;
     const existing = await tx.lead.findMany({
       where: { businessId },
       select: { phone: true },
     });
+    const phones: string[] = [];
+    for (const lead of existing) {
+      if (lead && typeof lead === "object" && "phone" in lead && typeof lead.phone === "string") {
+        phones.push(lead.phone);
+      }
+    }
 
     let plan;
     try {
-      plan = planCsvImport(text, existing.map((lead) => lead.phone));
+      plan = planCsvImport(text, phones);
     } catch (error) {
       if (error instanceof CsvImportError) throw new ApiError(400, error.message);
       throw error;
@@ -78,6 +88,7 @@ export async function importCsvLeads(
 
     let imported = 0;
     if (confirm && plan.valid.length > 0) {
+      reservation.hold = await reserveLeadSlots(businessId, plan.valid.length, tx.dbSession);
       const created = await tx.lead.createMany({
         data: plan.valid.map((row) => ({
           businessId,
@@ -102,7 +113,14 @@ export async function importCsvLeads(
       issues: plan.issues,
       validLeads: plan.valid,
     };
-  });
+    });
+    await reservation.hold?.release(true);
+    reservation.hold = null;
+    return result;
+  } catch (error) {
+    await reservation.hold?.release(false);
+    throw error;
+  }
 }
 
 export async function handleCsvImportRequest(

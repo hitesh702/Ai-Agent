@@ -29,6 +29,31 @@
   color: #94a3b8;
 }
 
+.browser-voice-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.browser-voice-agent {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 360px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.browser-voice-agent select {
+  font: inherit;
+  font-weight: 500;
+  padding: 10px 12px;
+  border: 1px solid var(--callai-border, #e2e8f0);
+  border-radius: 8px;
+  background: #fff;
+}
+
 .call-setup-warning {
   padding: 16px;
   border: 1px solid #fde68a;

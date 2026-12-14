@@ -53,7 +53,7 @@ export type EnqueueCallInput = {
 export type EnqueueCallResult =
   | { ok: true; deferred: false; callId: string; status: string }
   | { ok: true; deferred: true; activeCalls: number; limit: number }
-  | { ok: false; error: string; httpStatus?: number };
+  | { ok: false; error: string; httpStatus?: number; code?: string };
 
 export type StartCallFn = typeof startOutboundCallForBusiness;
 
@@ -95,6 +95,7 @@ async function releaseBusinessLease(businessId: string) {
 export async function enqueueOutboundCall(
   input: EnqueueCallInput,
   startCall: StartCallFn = startOutboundCallForBusiness,
+  options?: { now?: Date },
 ): Promise<EnqueueCallResult> {
   const limit = getCallConcurrencyLimit();
 
@@ -107,7 +108,7 @@ export async function enqueueOutboundCall(
   }
 
   try {
-    return await startWithinLimit(input, limit, startCall);
+    return await startWithinLimit(input, limit, startCall, options?.now);
   } finally {
     await releaseBusinessLease(input.businessId).catch((error) => {
       console.error("[safe-queue] lease release failed", {
@@ -122,6 +123,7 @@ async function startWithinLimit(
   input: EnqueueCallInput,
   limit: number,
   startCall: StartCallFn,
+  now?: Date,
 ): Promise<EnqueueCallResult> {
   const active = await countActiveCallsForBusiness(input.businessId);
   if (active >= limit) {
@@ -143,7 +145,7 @@ async function startWithinLimit(
       leadId: input.leadId,
       sourceFollowUpId: input.followUpId,
       campaignLeadId: input.campaignLeadId,
-    });
+    }, { now });
 
     console.info("[safe-queue] call started", {
       businessId: input.businessId,
@@ -171,10 +173,15 @@ async function startWithinLimit(
       leadId: input.leadId,
       error: message,
     });
+    const details = error instanceof ApiError ? error.details : undefined;
+    const code = details && typeof details === "object" && "code" in details
+      ? (details as { code?: unknown }).code
+      : undefined;
     return {
       ok: false,
       error: message,
       httpStatus: error instanceof ApiError ? error.status : undefined,
+      code: typeof code === "string" ? code : undefined,
     };
   }
 }

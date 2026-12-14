@@ -1,6 +1,13 @@
 
 import Link from "next/link";
+import { Poppins } from "next/font/google";
 import "./support.css";
+
+const poppins = Poppins({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  display: "swap",
+});
 
 const topics = [
   {
@@ -35,9 +42,9 @@ const topics = [
 
 const faqs = [
   {
-    question: "How can I contact CallAI support?",
+    question: "How can I contact Smartcall support?",
     answer:
-      "You can contact our support team by emailing support@callai.com.",
+      "You can contact our support team by emailing info@smartcall.in.",
   },
   {
     question: "I forgot my password. What should I do?",
@@ -52,30 +59,40 @@ const faqs = [
   {
     question: "Where can I find pricing information?",
     answer:
-      "Visit the pricing section on our homepage to see the available CallAI plans.",
+      "Visit the pricing section on our homepage to see the available Smartcall plans.",
   },
   {
     question: "Can I request a product demonstration?",
     answer:
-      "Yes. Visit our contact page to enquire about a CallAI product demonstration.",
+      "Yes. Visit our contact page to enquire about a Smartcall product demonstration.",
   },
 ];
 
 export default function SupportPage() {
   return (
-    <main className="support-page">
-      <nav className="support-nav">
-        <div className="support-nav-inner">
-          <Link href="/" className="support-logo">
-            <span className="support-logo-icon">C</span>
-            <span>Call<span className="support-blue">AI</span></span>
-          </Link>
+    <main className={`${poppins.className} support-page`}>
+     
+<nav className="support-nav">
+  <div className="support-nav-inner">
 
-          <Link href="/" className="support-home-link">
-            Back to Home <span>↗</span>
-          </Link>
-        </div>
-      </nav>
+    {/* Smartcall Logo */}
+    <Link href="/" className="support-logo">
+      <span className="support-logo-icon">C</span>
+      <span>
+        Call<span className="support-blue">AI</span>
+      </span>
+    </Link>
+
+    {/* Back to Home Button */}
+    <Link href="/" className="support-home-btn">
+      <span className="home-btn-icon">⌂</span>
+      <span>Back to Home</span>
+      <span className="home-btn-arrow">→</span>
+    </Link>
+
+  </div>
+</nav>
+
 
       <section className="support-hero">
         <div className="support-glow support-glow-one" />
@@ -88,7 +105,7 @@ export default function SupportPage() {
           </div>
 
           <h1>
-            We're here to
+            We&apos;re here to
             <br />
             <span>help you succeed.</span>
           </h1>
@@ -100,7 +117,7 @@ export default function SupportPage() {
           </p>
 
           <a
-            href="mailto:support@callai.com?subject=CallAI%20Support%20Request"
+            href="mailto:info@smartcall.in?subject=Smartcall%20Support%20Request"
             className="support-primary-btn"
           >
             Contact Support <span>→</span>
@@ -108,8 +125,8 @@ export default function SupportPage() {
 
           <div className="support-email">
             Email us at{" "}
-            <a href="mailto:support@callai.com">
-              support@callai.com
+            <a href="mailto:info@smartcall.in">
+              info@smartcall.in
             </a>
           </div>
         </div>
@@ -126,7 +143,7 @@ export default function SupportPage() {
           <span className="support-section-label">HOW CAN WE HELP?</span>
           <h2>Explore support topics</h2>
           <p>
-            Choose a category to get assistance with your CallAI experience.
+            Choose a category to get assistance with your Smartcall experience.
           </p>
         </div>
 
@@ -134,7 +151,7 @@ export default function SupportPage() {
           {topics.map((topic) => (
             <a
               key={topic.number}
-              href={`mailto:support@callai.com?subject=${encodeURIComponent(
+              href={`mailto:info@smartcall.in?subject=${encodeURIComponent(
                 topic.title + " Support"
               )}`}
               className="support-topic-card"
@@ -161,7 +178,7 @@ export default function SupportPage() {
             <span className="support-section-label">GOT QUESTIONS?</span>
             <h2>Frequently asked questions</h2>
             <p>
-              Quick answers to common questions about CallAI.
+              Quick answers to common questions about Smartcall.
             </p>
           </div>
 
@@ -187,7 +204,7 @@ export default function SupportPage() {
             STILL NEED HELP?
           </span>
 
-          <h2>Let's solve it together.</h2>
+          <h2>Let&apos;s solve it together.</h2>
 
           <p>
             Our support team is ready to hear from you.
@@ -195,7 +212,7 @@ export default function SupportPage() {
           </p>
 
           <a
-            href="mailto:support@callai.com?subject=CallAI%20Support%20Request"
+            href="mailto:info@smartcall.in?subject=Smartcall%20Support%20Request"
             className="support-primary-btn"
           >
             Email Our Team <span>→</span>
@@ -211,12 +228,13 @@ export default function SupportPage() {
           </Link>
 
           <p>
-            © {new Date().getFullYear()} CallAI. All rights reserved.
+            © {new Date().getFullYear()} Smartcall. All rights reserved.
           </p>
 
           <div className="support-footer-links">
             <Link href="/terms">Terms</Link>
             <Link href="/privacy">Privacy</Link>
+            <Link href="/refund">Refunds</Link>
             <Link href="/">Home</Link>
           </div>
         </div>

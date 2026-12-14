@@ -10,7 +10,10 @@ export type PlanName = "STARTER" | "GROWTH" | "BUSINESS";
 
 export type BillingPlan = {
   plan: PlanName;
-  /** Monthly price in INR. `null` = custom pricing. */
+  /**
+   * Price in INR for one Razorpay cycle. `null` = custom pricing.
+   * This is not a cycle length. The period is Razorpay current_start/current_end.
+   */
   monthlyPrice: number | null;
   /** Voice minutes per billing period. `null` = custom / no fixed limit. */
   includedMinutes: number | null;

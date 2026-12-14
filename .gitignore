@@ -32,11 +32,16 @@ yarn-error.log*
 .pnpm-debug.log*
 
 # env files (can opt-in for committing if needed)
+# .env.example is the only env file that belongs in git.
 .env
 .env.local
+.env.development
+.env.production
+.env.staging
 .env.development.local
 .env.test.local
 .env.production.local
+.env.staging.local
 
 # vercel
 .vercel
@@ -47,7 +52,28 @@ yarn-error.log*
 
 /src/generated/prisma
 
-# local databases
+# local databases, dumps, and backups
 *.db
 *.db-journal
+*.sqlite
+*.sqlite3
 prisma/dev.db*
+*.sql
+*.dump
+*.bak
+*.backup
+backups/
+dump/
+
+# private keys and credential files
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+credentials.json
+service-account*.json
+
+# logs that can contain request data
+logs/
+*.log

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId } from "react";
+import { ConsentForm } from "./ConsentForm";
 import { CallHistory } from "./CallHistory";
 import { AISummary } from "./AISummary";
 import { LeadStatusBadge } from "./LeadStatusBadge";
@@ -15,6 +16,7 @@ type Props = {
   onCall: () => void;
   onFollowUp: () => void;
   onStatusChange: (status: LeadStatusUi) => void;
+  onConsentSaved: (lead: LeadRecord) => void;
 };
 
 export function LeadDetails({
@@ -25,6 +27,7 @@ export function LeadDetails({
   onCall,
   onFollowUp,
   onStatusChange,
+  onConsentSaved,
 }: Props) {
   const titleId = useId();
 
@@ -100,6 +103,7 @@ export function LeadDetails({
         </div>
 
         <div className="lm-drawer__body">
+          <ConsentForm lead={lead} onSaved={onConsentSaved} />
           <section className="lm-section">
             <h3>Contact</h3>
             <dl className="lm-meta">

@@ -8,6 +8,14 @@ type SendEmailInput = {
   text?: string;
 };
 
+/** Reject header injection and addresses the mailer cannot deliver. */
+export function isDeliverableAddress(value: string): boolean {
+  const address = value.trim();
+  if (address.length < 3 || address.length > 254) return false;
+  if (/[\r\n]/.test(address) || /\s/.test(address)) return false;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address);
+}
+
 function getEmailConfig() {
   const host = process.env.SMTP_HOST;
   const port = Number(process.env.SMTP_PORT || 465);
@@ -28,11 +36,14 @@ function getEmailConfig() {
 }
 
 export async function sendEmail(input: SendEmailInput) {
-  if (!input.to || !input.subject || !input.html) {
+  if (!isDeliverableAddress(input.to) || !input.subject.trim() || /[\r\n]/.test(input.subject) || !input.html) {
     throw new Error("Invalid email input");
   }
 
   const config = getEmailConfig();
+  if (!isDeliverableAddress(config.from.replace(/^.*</, "").replace(/>$/, "").trim()) && !isDeliverableAddress(config.from)) {
+    throw new Error("Invalid email input");
+  }
 
   const transporter = nodemailer.createTransport({
     host: config.host,
@@ -63,8 +74,7 @@ export async function sendEmail(input: SendEmailInput) {
     return { id: result.messageId };
   } catch (error) {
     console.error("[email] SMTP delivery failed", {
-      message:
-        error instanceof Error ? error.message : "Unknown SMTP error",
+      name: error instanceof Error ? error.name : "Error",
     });
 
     throw new Error("Unable to send email");

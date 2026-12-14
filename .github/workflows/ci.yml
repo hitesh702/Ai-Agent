@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: NODE_OPTIONS='--max-old-space-size=2048' npx tsc --noEmit --pretty false --incremental false
+      - run: npm test
+      - name: Production build
+        run: npm run build
+        env:
+          # Placeholders only. Port 9 is unreachable. The name is the fresh production
+          # database so a production boot check can see it. This does not create it.
+          AUTH_SECRET: ci-placeholder-not-a-real-secret-32
+          MONGODB_URI: mongodb://127.0.0.1:9/smartcall_production

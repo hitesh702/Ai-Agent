@@ -7,6 +7,7 @@ import { ApiError } from "@/lib/api/errors";
 import { getDummyPasswordHash, hashPassword, verifyPassword } from "@/lib/auth/password";
 import { clearSessionCookie, getSession, setSessionCookie } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
+import { sendNewAccountEmails } from "@/lib/auth/email-verification";
 import { securityLog } from "@/lib/security/log";
 import { consumeRateLimit, enforceRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 
@@ -88,6 +89,14 @@ export async function registerAccount(input: {
   });
 
   await setSessionCookie({ userId: user.id, businessId: business.id, sessionVersion: user.sessionVersion });
+  try {
+    await sendNewAccountEmails({ userId: user.id, email: user.email, name: user.name });
+  } catch (error) {
+    securityLog("warn", "email.failed", {
+      kind: "register",
+      error: error instanceof Error ? error.name : "error",
+    });
+  }
   securityLog("info", "auth.register", { userId: user.id, businessId: business.id, ip: input.ip });
 
   return {

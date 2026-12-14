@@ -36,7 +36,7 @@ export const DEFAULT_RECORDING_DISCLOSURE =
 export function getDeploymentComplianceConfig() {
   return {
     callingEnabled: envFlag("CALLING_ENABLED", true),
-    recordingEnabled: envFlag("CALL_RECORDING_ENABLED", true),
+    recordingEnabled: envFlag("CALL_RECORDING_ENABLED", false),
     recordingDisclosureEnabled: envFlag("CALL_RECORDING_DISCLOSURE_ENABLED", true),
     recordingDisclosureText: envText("CALL_RECORDING_DISCLOSURE_TEXT"),
     aiDisclosureEnabled: envFlag("AI_DISCLOSURE_ENABLED", true),

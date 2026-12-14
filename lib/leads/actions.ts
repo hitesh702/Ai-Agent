@@ -4,6 +4,8 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireOwnedBusiness } from "@/lib/workspace";
+import { ApiError } from "@/lib/api/http";
+import { withLeadCapacity } from "@/lib/billing/capacity";
 
 export type LeadActionState = {
   error?: string;
@@ -33,7 +35,6 @@ export async function createLeadAction(
   formData: FormData,
 ): Promise<LeadActionState> {
   const business = await requireOwnedBusiness();
-
   const parsed = leadSchema.safeParse({
     name: formData.get("name"),
     phone: formData.get("phone"),
@@ -48,14 +49,19 @@ export async function createLeadAction(
 
   const { email, ...rest } = parsed.data;
 
-  await prisma.lead.create({
-    data: {
-      ...rest,
-      email: email || null,
-      businessId: business.id,
-      status: "NEW",
-    },
-  });
+  try {
+    await withLeadCapacity(business.id, 1, () => prisma.lead.create({
+      data: {
+        ...rest,
+        email: email || null,
+        businessId: business.id,
+        status: "NEW",
+      },
+    }));
+  } catch (error) {
+    if (error instanceof ApiError) return { error: error.message };
+    throw error;
+  }
 
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/leads");

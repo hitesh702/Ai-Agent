@@ -7,7 +7,7 @@ import {
 
 /**
  * TRAI (TCCCPR 2018) only allows commercial calls to Indian numbers between
- * 09:00 and 21:00 IST, whatever the business's own window says.
+ * 09:00 and 20:59 IST. The end minute 21:00 is exclusive, whatever the business window says.
  */
 export const INDIA_LEGAL_CALLING_WINDOW: CallingWindowConfig = {
   timezone: "Asia/Kolkata",

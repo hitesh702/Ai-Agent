@@ -8,7 +8,7 @@
 import "dotenv/config";
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { CallStatus } from "@prisma/client";
+import { CallStatus, SubscriptionStatus } from "@prisma/client";
 import { prisma } from "../../lib/db";
 import { CALL_WEBHOOK_TOKEN_HEADER, callWebhookToken } from "../../lib/telephony/webhook-auth";
 
@@ -65,6 +65,22 @@ async function register(label: string) {
   return { cookie: cookieFrom(res), text, userId: data.user.id, businessId: data.business.id };
 }
 
+/** Paid access for tests that create leads. Production routes still enforce the subscription. */
+async function grantActiveSubscription(businessId: string) {
+  const currentPeriodStart = new Date(Date.now() - 60 * 60 * 1000);
+  const currentPeriodEnd = new Date(currentPeriodStart);
+  currentPeriodEnd.setUTCMonth(currentPeriodEnd.getUTCMonth() + 1);
+  await prisma.subscription.create({
+    data: {
+      businessId,
+      plan: "GROWTH",
+      status: SubscriptionStatus.ACTIVE,
+      currentPeriodStart,
+      currentPeriodEnd,
+    },
+  });
+}
+
 function assertNoPassword(res: Res, where: string) {
   assert.ok(!/passwordHash|"password"/.test(res.text), `${where} returned a password field`);
   assert.ok(!/\$2[aby]\$\d\d\$/.test(res.text), `${where} returned a bcrypt hash`);
@@ -82,6 +98,7 @@ describe("application security over HTTP", () => {
       throw new Error(`The app is not reachable at ${BASE}. Start it with "npm run dev" first.`);
     }
     owner = await register("owner");
+    await grantActiveSubscription(owner.businessId);
     const agent = await prisma.agent.create({ data: { businessId: owner.businessId, name: "Sec Agent" } });
     const lead = await prisma.lead.create({ data: { businessId: owner.businessId, name: "Sec Lead", phone: "+919811100000" } });
     const call = await prisma.call.create({

@@ -110,6 +110,12 @@ export async function setLeadConsent(input: {
     select: { id: true, doNotCall: true, optedOutAt: true },
   });
   if (!lead) throw new ApiError(404, "Lead not found");
+  if (input.status === ConsentStatus.GRANTED && lead.doNotCall) {
+    throw new ApiError(403, "This lead is opted out. Recording consent does not allow calls.");
+  }
+  if (input.status === ConsentStatus.GRANTED && !input.version?.trim()) {
+    throw new ApiError(400, "Consent version is required when consent is granted.");
+  }
 
   const now = new Date();
   const blocks = input.status === ConsentStatus.DENIED || input.status === ConsentStatus.WITHDRAWN;

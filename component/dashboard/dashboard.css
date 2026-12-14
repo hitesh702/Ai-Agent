@@ -369,6 +369,10 @@
   background: #fafbfc;
 }
 
+.saas-empty .saas-view-btn {
+  margin-top: 12px;
+}
+
 .saas-sr-only {
   position: absolute;
   width: 1px;
@@ -613,5 +617,80 @@
 @media (max-width: 420px) {
   .saas-stats-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+
+/* ==================================================
+   CALLAI MOBILE DASHBOARD IMPROVEMENTS
+================================================== */
+
+@media (max-width: 720px) {
+  .saas-dashboard {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .saas-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .saas-stats-grid > :nth-child(n) {
+    grid-column: auto;
+  }
+
+  .saas-stat-card {
+    min-width: 0;
+    padding: 13px;
+  }
+
+  .saas-stat-card__label {
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+
+  .saas-stat-card__value {
+    font-size: 23px;
+  }
+
+  .saas-stat-card__hint {
+    font-size: 11px;
+  }
+
+  .saas-stat-card__icon {
+    width: 30px;
+    height: 30px;
+  }
+
+  .saas-recent {
+    padding: 14px;
+    min-width: 0;
+  }
+
+  .saas-recent__head {
+    flex-wrap: wrap;
+  }
+
+  .saas-table-scroll {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 359px) {
+  .saas-stats-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .saas-drawer__header,
+  .saas-drawer__body {
+    padding: 18px;
+  }
+
+  .saas-drawer__footer {
+    padding: 14px 18px 20px;
   }
 }

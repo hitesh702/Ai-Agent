@@ -14,7 +14,7 @@ export default async function LoginPage({
       <div className="auth-card">
         <Link href="/" className="auth-logo">
           <span className="auth-logo-icon">C</span>
-          <span>CallAI</span>
+          <span>Smartcall</span>
         </Link>
 
         <div className="auth-heading">

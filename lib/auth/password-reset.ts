@@ -4,6 +4,7 @@ import { ApiError } from "@/lib/api/errors";
 import { hashPassword } from "@/lib/auth/password";
 import { prisma } from "@/lib/db";
 import { sendEmail } from "@/lib/email/resend";
+import { passwordResetEmail } from "@/lib/email/templates";
 import { securityLog } from "@/lib/security/log";
 import { consumeRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 
@@ -102,22 +103,8 @@ export async function requestPasswordReset(input: {
   const link = `${baseUrl}/reset-password?token=${token}`;
 
   try {
-    await sendEmail({
-      to: email,
-      subject: "Reset your CallAI password",
-
-      text: `Hi ${user.name},
-
-Reset your password with this link (it expires in 30 minutes):
-${link}
-
-If you did not ask for this, you can ignore this email.`,
-
-      html: `<p>Hi ${escapeHtml(user.name)},</p>
-<p>Reset your CallAI password with the link below. It expires in 30 minutes.</p>
-<p><a href="${link}">Reset password</a></p>
-<p>If you did not ask for this, you can ignore this email.</p>`,
-    });
+    const message = passwordResetEmail(user.name, link);
+    await sendEmail({ to: email, ...message });
   } catch {
     // Remove the token if email delivery fails.
     await prisma.user.updateMany({
@@ -243,10 +230,3 @@ export async function resetPasswordWithToken(input: {
   });
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}

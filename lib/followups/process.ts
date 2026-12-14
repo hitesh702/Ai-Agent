@@ -192,7 +192,7 @@ export async function processReadyFollowUp(
     agentId: validation.agentId,
     leadId: followUp.leadId,
     followUpId,
-  });
+  }, undefined, { now });
 
   if (enqueue.ok && enqueue.deferred) {
     // Roll back to READY so another tick can retry when a slot frees

@@ -1,11 +1,14 @@
 /**
  * Shared request checks for provider webhook routes (app/api/webhooks/*).
  *
- * Authenticity is proven by the per-call token (lib/telephony/webhook-auth.ts),
- * sent by Vapi through `assistant.server.headers` — the method Vapi documents
- * for server URLs supplied in the API request. This file only adds:
- *   - a body size cap and JSON envelope validation before anything is used
- *   - blocking of IPs that keep sending webhooks that fail verification
+ * The per-call token in lib/telephony/webhook-auth.ts is checked by the route
+ * after this read. Signature verification uses the raw body text, before
+ * JSON.parse. In production a missing, malformed, invalid, or stale
+ * x-signature is rejected here, so the route cannot update a call or billing.
+ * See vapi-signature.ts for the documented Vapi contract.
+ * This file also:
+ *   - caps the body size and checks the JSON envelope before anything is used
+ *   - blocks IPs that keep sending webhooks that fail verification
  * Only rejected webhooks are counted, so genuine Vapi traffic is never limited.
  */
 import { ApiError } from "@/lib/api/errors";
@@ -13,13 +16,14 @@ import { webhookEnvelopeSchema } from "@/lib/api/schemas";
 import { securityLog } from "@/lib/security/log";
 import { consumeRateLimit, isRateLimited, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { getClientIp } from "@/lib/security/request";
+import { VAPI_SIGNATURE_HEADER, VAPI_TIMESTAMP_HEADER, verifyVapiSignature } from "@/lib/telephony/vapi-signature";
 
 /** End-of-call reports include the full transcript and messages, so allow more than normal API bodies. */
 export const MAX_WEBHOOK_BODY_BYTES = 2_000_000;
 
 export type WebhookRead =
   | { ok: true; body: Record<string, unknown> }
-  | { ok: false; status: 400 | 413 | 429 | 503; error: string };
+  | { ok: false; status: 400 | 401 | 413 | 429 | 503; error: string };
 
 export async function readWebhookBody(request: Request): Promise<WebhookRead> {
   const ip = getClientIp(request.headers);
@@ -47,6 +51,27 @@ export async function readWebhookBody(request: Request): Promise<WebhookRead> {
   }
   if (Buffer.byteLength(text, "utf8") > MAX_WEBHOOK_BODY_BYTES) {
     return { ok: false, status: 413, error: "Request body is too large" };
+  }
+
+  if (
+    verifyVapiSignature({
+      rawBody: text,
+      signature: request.headers.get(VAPI_SIGNATURE_HEADER),
+      timestamp: request.headers.get(VAPI_TIMESTAMP_HEADER),
+    }) === "rejected"
+  ) {
+    securityLog("warn", "webhook.rejected", { route: "vapi-signature", ip });
+    if (ip) {
+      try {
+        await consumeRateLimit(RATE_LIMITS.webhookFailures, ip);
+      } catch (error) {
+        securityLog("error", "rate_limit.error", {
+          rule: RATE_LIMITS.webhookFailures.name,
+          error: error instanceof Error ? error.name : "error",
+        });
+      }
+    }
+    return { ok: false, status: 401, error: "Unauthorized" };
   }
 
   let json: unknown;

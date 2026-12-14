@@ -82,6 +82,9 @@ before(async () => {
       name: "Follow Lead",
       phone: "9876500001",
       status: LeadStatus.NEW,
+      consentStatus: "GRANTED",
+      consentAt: new Date("2026-01-01T00:00:00.000Z"),
+      consentVersion: "v1",
     },
   });
   leadId = lead.id;
@@ -670,7 +673,14 @@ describe("follow-up engine", () => {
 
     try {
       const lead = await prisma.lead.create({
-        data: { businessId, name: "Late Night", phone: "9876500012" },
+        data: {
+          businessId,
+          name: "Late Night",
+          phone: "9876500012",
+          consentStatus: "GRANTED",
+          consentAt: new Date("2026-01-01T00:00:00.000Z"),
+          consentVersion: "v1",
+        },
       });
       const job = await createFollowUpJob({
         businessId,

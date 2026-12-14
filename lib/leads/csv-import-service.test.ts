@@ -44,6 +44,9 @@ const leadCount = (businessId: string) => prisma.lead.count({ where: { businessI
 before(async () => {
   businessA = await createBusiness("a");
   businessB = await createBusiness("b");
+  await prisma.subscription.create({
+    data: { businessId: businessA, plan: "BUSINESS", status: "ACTIVE" },
+  });
   await prisma.lead.create({
     data: { businessId: businessB, name: "Rahul (B)", phone: "+919876543210", email: "b@x.com" },
   });

@@ -1,16 +1,50 @@
 /**
  * Production boot checks. Values are never printed.
- * Next.js loads this file once when the server starts.
+ * Next.js loads this file once when a server starts. The production build
+ * phase is skipped so compiling does not require live secrets.
  */
+import { databaseNameFromUri } from "@/lib/testing/isolated-mongo";
+import { productionStartupDatabaseError } from "@/lib/db/database-name";
+
+function requireSecret(name: string, minLength: number) {
+  const value = process.env[name]?.trim() ?? "";
+  if (value.length < minLength) {
+    throw new Error(`${name} must be set to at least ${minLength} characters in production`);
+  }
+}
+
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   if (process.env.NODE_ENV !== "production") return;
+  if (process.env.NEXT_PHASE === "phase-production-build") return;
 
-  const authSecret = process.env.AUTH_SECRET ?? "";
-  if (authSecret.trim().length < 32) {
-    throw new Error("AUTH_SECRET must be set to at least 32 characters in production");
+  requireSecret("AUTH_SECRET", 32);
+  requireSecret("VAPI_WEBHOOK_SECRET", 16);
+  requireSecret("CRON_SECRET", 16);
+  requireSecret("RAZORPAY_WEBHOOK_SECRET", 8);
+  requireSecret("RAZORPAY_KEY_SECRET", 8);
+
+  const razorpayKeyId = process.env.RAZORPAY_KEY_ID?.trim() ?? "";
+  if (razorpayKeyId && !razorpayKeyId.startsWith("rzp_test_")) {
+    throw new Error("RAZORPAY_KEY_ID must be a Razorpay Test Mode key in production");
   }
-  if (!process.env.MONGODB_URI?.trim()) {
+
+  const appUrl = process.env.APP_URL?.trim() ?? "";
+  if (!appUrl.startsWith("https://")) {
+    throw new Error("APP_URL must be an https URL in production");
+  }
+
+  const uri = process.env.MONGODB_URI?.trim() ?? "";
+  if (!uri) {
     throw new Error("MONGODB_URI must be set in production");
+  }
+  let databaseName = "";
+  try {
+    databaseName = databaseNameFromUri(uri);
+  } catch {
+    throw new Error("MONGODB_URI must be a valid MongoDB URL in production");
+  }
+  if (productionStartupDatabaseError(databaseName)) {
+    throw new Error("MONGODB_URI must use the fresh production database smartcall_production");
   }
 }

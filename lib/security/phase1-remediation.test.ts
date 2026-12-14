@@ -17,7 +17,7 @@ import { POST as testEmail } from "@/app/api/test-email/route";
 import { prisma } from "@/lib/db";
 import { RateLimitModel } from "@/lib/models/mongoose";
 import { assertOperatorDiagnostic } from "@/lib/security/diagnostics";
-import { consumeRateLimit, isRateLimited } from "@/lib/security/rate-limit";
+import { consumeRateLimit, isRateLimited, rateLimitReads } from "@/lib/security/rate-limit";
 
 const run = `p1-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 const saved = {
@@ -28,8 +28,16 @@ const saved = {
   RAZORPAY_WEBHOOK_SECRET: process.env.RAZORPAY_WEBHOOK_SECRET,
 };
 
+function setNodeEnv(value: string | undefined) {
+  if (value === "production" || value === "test" || value === "development") {
+    Reflect.set(process.env, "NODE_ENV", value);
+    return;
+  }
+  Reflect.deleteProperty(process.env, "NODE_ENV");
+}
+
 after(async () => {
-  process.env.NODE_ENV = saved.NODE_ENV;
+  setNodeEnv(saved.NODE_ENV);
   restore("CRON_SECRET", saved.CRON_SECRET);
   restore("ENABLE_EMAIL_DIAGNOSTICS", saved.ENABLE_EMAIL_DIAGNOSTICS);
   restore("ENABLE_DB_DIAGNOSTICS", saved.ENABLE_DB_DIAGNOSTICS);
@@ -47,7 +55,7 @@ function restore(name: string, value: string | undefined) {
 
 describe("diagnostic routes", () => {
   it("hides email and database diagnostics in production unless explicitly enabled", async () => {
-    process.env.NODE_ENV = "production";
+    setNodeEnv("production");
     delete process.env.ENABLE_EMAIL_DIAGNOSTICS;
     delete process.env.ENABLE_DB_DIAGNOSTICS;
 
@@ -62,7 +70,7 @@ describe("diagnostic routes", () => {
   });
 
   it("rejects missing, empty, and wrong cron secrets", async () => {
-    process.env.NODE_ENV = "production";
+    setNodeEnv("production");
     process.env.ENABLE_EMAIL_DIAGNOSTICS = "true";
     process.env.ENABLE_DB_DIAGNOSTICS = "true";
     process.env.CRON_SECRET = `cron-${run}`;
@@ -84,7 +92,7 @@ describe("diagnostic routes", () => {
   });
 
   it("rejects a body that tries to choose the recipient", async () => {
-    process.env.NODE_ENV = "test";
+    setNodeEnv("test");
     process.env.CRON_SECRET = `cron-${run}`;
     const response = await testEmail(
       new Request("http://localhost/api/test-email", {
@@ -98,7 +106,7 @@ describe("diagnostic routes", () => {
   });
 
   it("requires the operator gate before any diagnostic work", () => {
-    process.env.NODE_ENV = "production";
+    setNodeEnv("production");
     delete process.env.ENABLE_DB_DIAGNOSTICS;
     assert.throws(
       () => assertOperatorDiagnostic(new Request("http://x"), "ENABLE_DB_DIAGNOSTICS"),
@@ -109,7 +117,7 @@ describe("diagnostic routes", () => {
 
 describe("conversation demo route", () => {
   it("is not available in production", async () => {
-    process.env.NODE_ENV = "production";
+    setNodeEnv("production");
     const response = await aiGet(new NextRequest("http://localhost/api/ai?message=hello"));
     assert.equal(response.status, 404);
   });
@@ -118,11 +126,11 @@ describe("conversation demo route", () => {
 describe("rate limit failures", () => {
   it("fails closed when the rate-limit store throws", async () => {
     const originalUpdate = RateLimitModel.findOneAndUpdate.bind(RateLimitModel);
-    const originalFind = prisma.rateLimit.findUnique;
+    const originalFind = rateLimitReads.findByKey;
     RateLimitModel.findOneAndUpdate = (() => ({
       lean: () => Promise.reject(new Error("mongodb connection refused secret-host.example")),
     })) as unknown as typeof RateLimitModel.findOneAndUpdate;
-    prisma.rateLimit.findUnique = async () => {
+    rateLimitReads.findByKey = async () => {
       throw new Error("mongodb connection refused secret-host.example");
     };
     try {
@@ -141,7 +149,7 @@ describe("rate limit failures", () => {
       );
     } finally {
       RateLimitModel.findOneAndUpdate = originalUpdate;
-      prisma.rateLimit.findUnique = originalFind;
+      rateLimitReads.findByKey = originalFind;
     }
   });
 
@@ -237,39 +245,54 @@ describe("Razorpay webhook", () => {
   });
 
   it("does not treat a browser success payload as paid without server checks", () => {
-    const accepted = assessRazorpayConfirmation({
-      subscriptionStatus: "active",
-      paymentStatus: "captured",
+    const captured = {
+      event: "payment.captured",
+      paymentId: "pay_123",
+      orderId: "order_123",
+      linkedOrderId: null,
+      orderStatus: null,
+      orderAmountPaise: null,
+      currency: "INR",
+      orderCurrency: null,
       remotePlanId: "plan_expected",
       expectedPlanId: "plan_expected",
       paymentSubscriptionId: "sub_123",
       expectedSubscriptionId: "sub_123",
-      amountPaise: 299900,
       expectedAmountPaise: 299900,
+      notedBusinessId: "biz_123",
+      localBusinessId: "biz_123",
+    };
+    const accepted = assessRazorpayConfirmation({
+      ...captured,
+      subscriptionStatus: "active",
+      paymentStatus: "captured",
+      amountPaise: 299900,
     });
     assert.equal(accepted.ok, true);
 
+    const authorized = assessRazorpayConfirmation({
+      ...captured,
+      event: "payment.authorized",
+      subscriptionStatus: "authenticated",
+      paymentStatus: "authorized",
+      amountPaise: 299900,
+    });
+    assert.equal(authorized.ok, false);
+
     const wrongAmount = assessRazorpayConfirmation({
+      ...captured,
       subscriptionStatus: "active",
       paymentStatus: "captured",
-      remotePlanId: "plan_expected",
-      expectedPlanId: "plan_expected",
-      paymentSubscriptionId: "sub_123",
-      expectedSubscriptionId: "sub_123",
       amountPaise: 100,
-      expectedAmountPaise: 299900,
     });
     assert.equal(wrongAmount.ok, false);
 
     const createdOnly = assessRazorpayConfirmation({
+      ...captured,
       subscriptionStatus: "created",
       paymentStatus: "created",
-      remotePlanId: "plan_expected",
-      expectedPlanId: "plan_expected",
       paymentSubscriptionId: null,
-      expectedSubscriptionId: "sub_123",
       amountPaise: 299900,
-      expectedAmountPaise: 299900,
     });
     assert.equal(createdOnly.ok, false);
   });

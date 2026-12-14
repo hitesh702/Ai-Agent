@@ -7,6 +7,7 @@ import {
   isWithinAllWindows,
   nextTimeInAllWindows,
 } from "@/lib/calling/compliance";
+import { evaluateConsent } from "@/lib/calling/gate";
 import { isWithinCallingWindow, type CallingWindowConfig } from "./schedule";
 
 export type FollowUpValidationResult =
@@ -69,6 +70,11 @@ export async function validateFollowUpForCalling(
       action: "cancel",
       reason: "Lead phone number is not a valid callable number",
     };
+  }
+
+  const consent = evaluateConsent(lead);
+  if (!consent.ok) {
+    return { ok: false, action: "cancel", reason: consent.message };
   }
 
   if (lead.status === LeadStatus.CONVERTED) {

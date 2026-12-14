@@ -3,10 +3,12 @@ import type {
   AiSummary,
   CallHistoryItem,
   CallHistoryStatus,
+  ConsentStatusUi,
   LeadFormValues,
   LeadRecord,
   LeadStatusUi,
 } from "./types";
+import { CONSENT_STATUSES } from "./types";
 
 /** Map UI status labels ↔ Prisma LeadStatus */
 export const UI_TO_PRISMA_STATUS: Record<LeadStatusUi, string> = {
@@ -61,6 +63,11 @@ export type ApiLead = {
   followUpAt?: string | null;
   followUpNote?: string | null;
   followUpReminder?: boolean;
+  doNotCall?: boolean;
+  consentStatus?: string | null;
+  consentAt?: string | null;
+  consentVersion?: string | null;
+  consentSource?: string | null;
   createdAt: string;
   updatedAt: string;
   calls?: ApiCall[];
@@ -187,7 +194,19 @@ export function mapApiLeadToRecord(lead: ApiLead): LeadRecord {
     callHistory: history,
     aiSummary: buildAiSummaryFromLead(lead),
     activeCallId: active?.id ?? null,
+    consentStatus: consentStatusOf(lead.consentStatus),
+    consentAt: lead.consentAt ?? null,
+    consentVersion: lead.consentVersion ?? null,
+    consentSource: lead.consentSource ?? null,
+    doNotCall: Boolean(lead.doNotCall),
   };
+}
+
+function consentStatusOf(value: string | null | undefined): ConsentStatusUi {
+  for (const status of CONSENT_STATUSES) {
+    if (status === value) return status;
+  }
+  return "UNKNOWN";
 }
 
 export function formValuesToApiPayload(values: LeadFormValues) {

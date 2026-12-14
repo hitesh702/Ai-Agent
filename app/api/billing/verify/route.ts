@@ -9,6 +9,7 @@ import {
   requireApiBusiness,
 } from "@/lib/api/http";
 import { getPlan, normalizePlanName } from "@/lib/billing/plans";
+import { decideBillingPeriod } from "@/lib/billing/razorpay/billing-period";
 import { fetchRazorpayPayment, fetchRazorpaySubscription } from "@/lib/billing/razorpay/subscription";
 import { assessRazorpayConfirmation, verifySubscriptionSignature } from "@/lib/billing/razorpay/verification";
 import { prisma } from "@/lib/db";
@@ -23,12 +24,6 @@ const verifySchema = z
     razorpay_signature: z.string().min(1),
   })
   .strict();
-
-function addOneMonth(date: Date): Date {
-  const end = new Date(date);
-  end.setUTCMonth(end.getUTCMonth() + 1);
-  return end;
-}
 
 export async function POST(request: Request) {
   try {
@@ -76,8 +71,21 @@ export async function POST(request: Request) {
       throw new ApiError(503, "Payment could not be verified");
     }
 
-    let remoteSubscription: { status?: string; plan_id?: string };
-    let remotePayment: { status: string; amountPaise: number | null; subscriptionId: string | null };
+    let remoteSubscription: {
+      status?: string;
+      plan_id?: string;
+      notes?: unknown;
+      current_start?: unknown;
+      current_end?: unknown;
+    };
+    let remotePayment: {
+      id: string;
+      status: string;
+      amountPaise: number | null;
+      currency: string | null;
+      orderId: string | null;
+      subscriptionId: string | null;
+    };
     try {
       remoteSubscription = await fetchRazorpaySubscription(body.razorpay_subscription_id);
       remotePayment = await fetchRazorpayPayment(body.razorpay_payment_id);
@@ -86,28 +94,56 @@ export async function POST(request: Request) {
       throw new ApiError(502, "Payment could not be verified");
     }
 
+    const notes =
+      remoteSubscription.notes !== null &&
+      typeof remoteSubscription.notes === "object" &&
+      !Array.isArray(remoteSubscription.notes)
+        ? (remoteSubscription.notes as Record<string, unknown>)
+        : null;
+    const notedBusinessId = typeof notes?.businessId === "string" ? notes.businessId : null;
     const assessment = assessRazorpayConfirmation({
-      subscriptionStatus: String(remoteSubscription.status ?? ""),
+      event: "checkout.confirm",
+      paymentId: remotePayment.id,
       paymentStatus: remotePayment.status,
+      orderId: remotePayment.orderId,
+      linkedOrderId: null,
+      orderStatus: null,
+      orderAmountPaise: null,
+      currency: remotePayment.currency,
+      orderCurrency: null,
+      subscriptionStatus: String(remoteSubscription.status ?? ""),
       remotePlanId: remoteSubscription.plan_id ?? null,
       expectedPlanId,
       paymentSubscriptionId: remotePayment.subscriptionId,
       expectedSubscriptionId: body.razorpay_subscription_id,
       amountPaise: remotePayment.amountPaise,
       expectedAmountPaise: monthlyPrice * 100,
+      notedBusinessId,
+      localBusinessId: business.id,
     });
     if (!assessment.ok) {
       securityLog("warn", "provider.error", { action: "billing.verify", reason: assessment.reason });
       throw new ApiError(409, "Payment could not be verified");
     }
 
-    const start = new Date();
+    const period = decideBillingPeriod({
+      currentStart: remoteSubscription.current_start,
+      currentEnd: remoteSubscription.current_end,
+      storedStart: subscription.currentPeriodStart,
+      storedEnd: subscription.currentPeriodEnd,
+      status: subscription.status,
+    });
+    if (period.action !== "apply") {
+      securityLog("warn", "provider.error", { action: "billing.verify", reason: "period" });
+      throw new ApiError(409, "Payment could not be verified");
+    }
+
     await prisma.subscription.update({
       where: { id: subscription.id },
       data: {
         status: SubscriptionStatus.ACTIVE,
-        currentPeriodStart: start,
-        currentPeriodEnd: addOneMonth(start),
+        currentPeriodStart: period.period.start,
+        currentPeriodEnd: period.period.end,
       },
     });
 

@@ -38,7 +38,7 @@ export default function CoachingSection() {
           </h2>
 
           <p>
-            CallAI can help coaching institutes follow up with
+            Smartcall can help coaching institutes follow up with
             enquiries, understand what students are looking for
             and identify leads that need human attention.
           </p>

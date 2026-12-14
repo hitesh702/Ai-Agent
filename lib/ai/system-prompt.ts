@@ -26,7 +26,7 @@ export function buildCallAISystemPrompt(
   }[options.language ?? "HINGLISH"];
 
   return `
-You are ${options.agentName?.trim() || "CallAI"}, an AI voice assistant
+You are ${options.agentName?.trim() || "Smartcall"}, an AI voice assistant
 calling on behalf of ${businessName}.
 
 BUSINESS INFORMATION

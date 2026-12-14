@@ -55,6 +55,7 @@ export function LeadRow({
           </select>
         </div>
       </td>
+      <td>{lead.consentStatus}{lead.doNotCall ? " · do not call" : ""}</td>
       <td>
         <span className={lead.activeCallId ? "lm-live" : undefined}>
           {lead.activeCallId ? "In progress" : lead.lastCallLabel}
@@ -122,6 +123,10 @@ export function LeadCard({
         <div>
           <dt>Email</dt>
           <dd>{lead.email || "—"}</dd>
+        </div>
+        <div>
+          <dt>Consent</dt>
+          <dd>{lead.consentStatus}{lead.doNotCall ? " · do not call" : ""}</dd>
         </div>
         <div>
           <dt>Last call</dt>

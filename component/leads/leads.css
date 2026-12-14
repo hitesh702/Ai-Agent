@@ -670,6 +670,27 @@
   min-width: 140px;
 }
 
+.lm-consent-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  max-width: 420px;
+}
+
+.lm-consent-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.85rem;
+}
+
+.lm-consent-form input,
+.lm-consent-form select {
+  padding: 8px 10px;
+  border: 1px solid var(--lm-border, #d7dbe3);
+  border-radius: 8px;
+  background: #fff;
+}
+
 .lm-section {
   margin-bottom: 24px;
 }

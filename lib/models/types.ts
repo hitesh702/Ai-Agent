@@ -20,6 +20,9 @@ export type User = {
   passwordResetExpiresAt: Date | null;
   authProviderId: string | null;
   sessionVersion: number;
+  emailVerifiedAt: Date | null;
+  emailVerificationTokenHash: string | null;
+  emailVerificationExpiresAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 };

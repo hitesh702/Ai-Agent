@@ -48,6 +48,23 @@ export async function updateLead(
   return mapApiLeadToRecord(data);
 }
 
+export async function recordLeadConsent(
+  id: string,
+  input: {
+    consentStatus: "GRANTED" | "DENIED" | "WITHDRAWN";
+    consentSource: string;
+    consentVersion?: string;
+  },
+): Promise<LeadRecord> {
+  const res = await fetch(`/api/leads/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  const data = await parseEnvelope<ApiLead>(res);
+  return mapApiLeadToRecord(data);
+}
+
 export async function updateLeadStatus(
   id: string,
   status: LeadFormValues["status"],

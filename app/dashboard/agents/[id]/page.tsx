@@ -1,5 +1,7 @@
+
 import { notFound } from "next/navigation";
 import { AgentForm } from "@/component/AgentForm";
+import { BrowserVoiceTest } from "@/component/voice/BrowserVoiceTest";
 import { getAgentForWorkspace } from "@/lib/agents/actions";
 import { getCurrentWorkspace } from "@/lib/workspace";
 import "../../agents.css";
@@ -29,6 +31,14 @@ export default async function EditAgentPage({ params }: Props) {
 
       <section className="dash-panel">
         <AgentForm mode="edit" agent={agent} businessName={business.name} />
+      </section>
+
+      <section className="dash-panel">
+        <BrowserVoiceTest
+          agentId={agent.id}
+          agentName={agent.name}
+          language={agent.language}
+        />
       </section>
     </>
   );

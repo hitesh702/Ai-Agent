@@ -106,10 +106,9 @@ servers with separate databases, move the counters to a shared store such as Red
 - React escapes all text. There is no `dangerouslySetInnerHTML`; a unit test
   fails if one is added. Recording links point to our own route.
 - `next.config.ts` sends on every response:
-  `Content-Security-Policy` (only our own origin; no third-party scripts,
-  `object-src 'none'`, `frame-ancestors 'none'`), `X-Frame-Options: DENY`,
+  `Content-Security-Policy` (our origin, Razorpay, and the Daily/Vapi call-object hosts; `worker-src` allows same-origin and blob workers; `object-src 'none'`; `frame-ancestors 'none'`), `X-Frame-Options: DENY`,
   `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`,
-  `Permissions-Policy` (camera, microphone, geolocation, payment off), and
+  `Permissions-Policy` (camera and geolocation off, microphone only for this site, payment for Razorpay), and
   `Strict-Transport-Security` in production. `X-Powered-By` is removed and
   API responses are `Cache-Control: no-store`.
 - The CSP allows `'unsafe-inline'` scripts because Next.js injects inline
@@ -122,8 +121,12 @@ servers with separate databases, move the counters to a shared store such as Red
   For that case Vapi's docs say the endpoint must authenticate the request itself
   using `server.headers`. CallAI puts a per-call token in that header:
   HMAC-SHA256(`AUTH_SECRET`, `call-webhook:<callId>`) (`lib/telephony/webhook-auth.ts`).
-- Vapi does not sign the raw body in this setup, so the token header is the
-  verification. No made-up body signature is used.
+- Vapi's documented HMAC default is checked before the payload is used:
+  header `x-signature`, HMAC-SHA256 of `{x-timestamp}.{raw body}`, hex, no prefix.
+  `x-timestamp` is Unix milliseconds and must be within five minutes.
+  The live dashboard credential has not been confirmed.
+- The per-call token remains required after the signature check:
+  HMAC-SHA256(`AUTH_SECRET`, `call-webhook:<callId>`) (`lib/telephony/webhook-auth.ts`).
 - `applyVerifiedVapiWebhook` loads the call from our database, checks the
   provider call ID matches, and compares the token in constant time. Missing or
   wrong tokens and unknown calls all get `401`. `businessId`, `userId` and

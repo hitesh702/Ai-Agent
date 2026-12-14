@@ -15,6 +15,13 @@ function getRequiredEnv(name: string): string {
   return value;
 }
 
+/** Live keys are refused. The key id is not included in the error. */
+function assertRazorpayTestMode(keyId: string) {
+  if (process.env.NODE_ENV !== "production") return;
+  if (keyId.startsWith("rzp_test_")) return;
+  throw new Error("RAZORPAY_KEY_ID must be a Razorpay Test Mode key in production");
+}
+
 export function getRazorpayClient(): Razorpay {
   if (razorpayClient) {
     return razorpayClient;
@@ -22,6 +29,7 @@ export function getRazorpayClient(): Razorpay {
 
   const keyId = getRequiredEnv("RAZORPAY_KEY_ID");
   const keySecret = getRequiredEnv("RAZORPAY_KEY_SECRET");
+  assertRazorpayTestMode(keyId);
 
   razorpayClient = new Razorpay({
     key_id: keyId,
@@ -32,5 +40,7 @@ export function getRazorpayClient(): Razorpay {
 }
 
 export function getRazorpayKeyId(): string {
-  return getRequiredEnv("RAZORPAY_KEY_ID");
+  const keyId = getRequiredEnv("RAZORPAY_KEY_ID");
+  assertRazorpayTestMode(keyId);
+  return keyId;
 }

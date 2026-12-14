@@ -20,7 +20,13 @@ import {
   applyCampaignCallOutcome,
   processRunningCampaigns,
 } from "@/lib/campaigns/queue";
+import { settleCallMinute } from "@/lib/billing/capacity";
+import { hasCallBillingEvent, recordCallBillingOnce } from "@/lib/billing/call-ledger";
+import { decideStoredDuration, normalizeDurationSeconds } from "@/lib/billing/minutes";
+import { getCallEvidence } from "@/lib/calling/call-evidence";
+import { releaseDialLock } from "@/lib/calling/dial-lock";
 import { isValidCallWebhookToken } from "@/lib/telephony/webhook-auth";
+import { extractVapiCallFacts } from "@/lib/telephony/vapi-payload";
 import { describeError } from "@/lib/security/log";
 
 function mapProviderStatus(status: string | undefined): CallStatus | null {
@@ -80,6 +86,27 @@ function extractCallaiId(payload: Record<string, unknown>): string | undefined {
   return candidates.map(asString).find(Boolean);
 }
 
+/** A non-empty header wins. Metadata is used only when the header is absent. */
+export function presentedCallWebhookToken(
+  header: string | null,
+  payload: Record<string, unknown>,
+): string | null {
+  const headerToken = header?.trim() ? header.trim() : null;
+  return headerToken ?? callWebhookTokenFromPayload(payload);
+}
+
+export function callWebhookTokenFromPayload(payload: Record<string, unknown>): string | null {
+  const call = asRecord(payload.call) ?? payload;
+  const message = asRecord(payload.message);
+  const messageCall = asRecord(message?.call);
+  const candidates = [
+    asRecord(call.metadata)?.callWebhookToken,
+    asRecord(messageCall?.metadata)?.callWebhookToken,
+    asRecord(asRecord(message?.assistant)?.metadata)?.callWebhookToken,
+  ];
+  return candidates.map(asString).find(Boolean) ?? null;
+}
+
 function extractVapiCallIds(payload: Record<string, unknown>) {
   const message = asRecord(payload.message);
   const root = message ?? payload;
@@ -119,7 +146,11 @@ export async function applyProviderSnapshot(input: {
   const existing = await prisma.call.findFirst({ where });
   if (!existing) return null;
 
-  const status = mapProviderStatus(input.snapshot.status);
+  const mappedStatus = mapProviderStatus(input.snapshot.status);
+  const alreadyTerminal = existing.status === CallStatus.ENDED || existing.status === CallStatus.FAILED;
+  const status = mappedStatus && alreadyTerminal && mappedStatus !== CallStatus.ENDED && mappedStatus !== CallStatus.FAILED
+    ? null
+    : mappedStatus;
   const optOut = input.snapshot.optOut === true;
   const leadStatus = optOut
     ? LeadStatus.NOT_INTERESTED
@@ -135,6 +166,26 @@ export async function applyProviderSnapshot(input: {
         })
       : null;
 
+  const incomingDuration = typeof input.snapshot.durationSeconds === "number"
+    ? normalizeDurationSeconds(input.snapshot.durationSeconds)
+    : null;
+  const terminalStatus = status === CallStatus.ENDED || status === CallStatus.FAILED;
+  const considerBilling = incomingDuration != null && (terminalStatus || input.snapshot.billingFinal === true);
+  const alreadyBilled = considerBilling ? await hasCallBillingEvent(existing.id) : true;
+  const durationDecision = decideStoredDuration({
+    alreadyBilled,
+    billingFinal: input.snapshot.billingFinal,
+    terminal: terminalStatus,
+    incomingSeconds: incomingDuration,
+  });
+  let recordingUrl = input.snapshot.recordingUrl;
+  if (recordingUrl) {
+    const evidence = await getCallEvidence(existing.id);
+    if (evidence && !evidence.recordingAuthorized) recordingUrl = undefined;
+  }
+  const startedAt = input.snapshot.startedAt
+    ?? (status === CallStatus.IN_PROGRESS && !existing.startedAt ? new Date() : undefined);
+
   const updated = await prisma.call.update({
     where: { id: existing.id },
     data: {
@@ -144,18 +195,12 @@ export async function applyProviderSnapshot(input: {
         ? { transcript: input.snapshot.transcript }
         : {}),
       ...(input.snapshot.summary ? { summary: input.snapshot.summary } : {}),
-      ...(input.snapshot.recordingUrl
-        ? { recordingUrl: input.snapshot.recordingUrl }
-        : {}),
-      ...(typeof input.snapshot.durationSeconds === "number"
-        ? { duration: Math.round(input.snapshot.durationSeconds) }
-        : {}),
-      ...(status === CallStatus.IN_PROGRESS && !existing.startedAt
-        ? { startedAt: new Date() }
-        : {}),
-      ...(status === CallStatus.ENDED || status === CallStatus.FAILED
+      ...(recordingUrl ? { recordingUrl } : {}),
+      ...(durationDecision.storeSeconds != null ? { duration: durationDecision.storeSeconds } : {}),
+      ...(startedAt ? { startedAt } : {}),
+      ...(terminalStatus
         ? {
-            endedAt: existing.endedAt ?? new Date(),
+            endedAt: input.snapshot.endedAt ?? existing.endedAt ?? new Date(),
             ...(input.snapshot.endedReason
               ? { endedReason: input.snapshot.endedReason }
               : {}),
@@ -166,6 +211,28 @@ export async function applyProviderSnapshot(input: {
         : {}),
     },
   });
+
+  if (durationDecision.lockBilling && durationDecision.storeSeconds != null) {
+    await recordCallBillingOnce({
+      businessId: existing.businessId,
+      callId: existing.id,
+      providerCallId: updated.providerCallId,
+      durationSeconds: durationDecision.storeSeconds,
+      status: updated.status,
+      endedReason: updated.endedReason,
+      startedAt: updated.startedAt,
+      endedAt: updated.endedAt,
+    });
+  }
+
+  if (status === CallStatus.ENDED || status === CallStatus.FAILED) {
+    await settleCallMinute(existing.businessId, existing.id);
+    try {
+      await releaseDialLock(existing.leadId, existing.id);
+    } catch (error) {
+      console.error("[calls] dial lock release failed", describeError(error));
+    }
+  }
 
   let followUpAt: Date | null = null;
   if (input.snapshot.followUpDate) {
@@ -369,6 +436,7 @@ export async function applyVerifiedVapiWebhook(
   token: string | null,
 ): Promise<"applied" | "unauthorized"> {
   const { callaiCallId, providerCallId } = extractVapiCallIds(payload);
+  const presented = presentedCallWebhookToken(token, payload);
   const select = { id: true, providerCallId: true } as const;
   const call = callaiCallId
     ? await prisma.call.findUnique({ where: { id: callaiCallId }, select })
@@ -379,7 +447,7 @@ export async function applyVerifiedVapiWebhook(
   const providerMismatch = Boolean(
     call?.providerCallId && providerCallId && call.providerCallId !== providerCallId,
   );
-  if (!call || providerMismatch || !isValidCallWebhookToken(call.id, token)) {
+  if (!call || providerMismatch || !isValidCallWebhookToken(call.id, presented)) {
     console.warn("[webhook] rejected unauthenticated call webhook");
     return "unauthorized";
   }
@@ -398,7 +466,6 @@ export async function applyVapiWebhookPayload(
 ) {
   const message = payload.message as Record<string, unknown> | undefined;
   const root = message ?? payload;
-  const callObj = (root.call || payload.call || payload) as Record<string, unknown>;
   const artifact = (root.artifact || payload.artifact) as
     | Record<string, unknown>
     | undefined;
@@ -409,18 +476,21 @@ export async function applyVapiWebhookPayload(
   const recording = artifact?.recording as Record<string, unknown> | undefined;
 
   const ids = extractVapiCallIds(payload);
-  const providerCallId = ids.providerCallId;
+  const facts = extractVapiCallFacts(payload);
+  const providerCallId = ids.providerCallId || facts.providerCallId;
   const callaiCallId = verified?.callaiCallId ?? ids.callaiCallId;
 
   const snapshot: ProviderCallSnapshot = {
     providerCallId: providerCallId || "unknown",
-    status:
-      asString(callObj.status) ||
-      (message?.type === "end-of-call-report" ? "ended" : "unknown"),
+    status: facts.status,
     transcript: asString(artifact?.transcript),
     summary: asString(analysis?.summary),
     recordingUrl: asString(recording?.url) || asString(recording?.stereoUrl),
-    endedReason: asString(root.endedReason) || asString(callObj.endedReason),
+    durationSeconds: facts.durationSeconds,
+    startedAt: facts.startedAt,
+    endedAt: facts.endedAt,
+    billingFinal: facts.billingFinal,
+    endedReason: facts.endedReason,
     interest: asString(structured?.interest),
     requirement: asString(structured?.requirement),
     followUpRequired:

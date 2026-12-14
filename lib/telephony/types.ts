@@ -30,6 +30,10 @@ export type StartOutboundCallInput = {
     content: string;
   }>;
   serverUrl?: string;
+  /** Spoken before the greeting. Recording disclosure is not included. */
+  opening?: string | null;
+  /** Ignored. Vapi cannot delay recording until after a disclosure, so the provider always sends recording off. */
+  recordingEnabled?: boolean;
 };
 
 export type ProviderCallSnapshot = {
@@ -39,6 +43,15 @@ export type ProviderCallSnapshot = {
   summary?: string;
   recordingUrl?: string;
   durationSeconds?: number;
+  /** Provider clock, when the webhook included one. */
+  startedAt?: Date;
+  endedAt?: Date;
+  /**
+   * True when this duration is the one that should be billed.
+   * False keeps a provisional duration that a later final event may replace.
+   * Omitted means a terminal snapshot with a duration is final (direct sync).
+   */
+  billingFinal?: boolean;
   endedReason?: string;
   interest?: string;
   requirement?: string;
@@ -55,6 +68,11 @@ export type ProviderCallSnapshot = {
 export interface TelephonyProvider {
   readonly name: string;
   isConfigured(): boolean;
+  /**
+   * Reject unusable credentials before a call row is created.
+   * Throws ProviderStartError when the provider cannot accept a call.
+   */
+  validateOutboundConfig?(): void;
   startOutboundCall(
     input: StartOutboundCallInput,
   ): Promise<{ providerCallId: string }>;

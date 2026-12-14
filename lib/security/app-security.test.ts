@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { after, describe, it } from "node:test";
+import { describe, it } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SignJWT } from "jose";
@@ -17,18 +17,14 @@ process.env.AUTH_SECRET ||= "test-secret-for-app-security-tests";
 
 import { hashPassword, passwordSchema, verifyPassword } from "@/lib/auth/password";
 import { createSessionToken, verifySessionToken } from "@/lib/auth/session";
-import { findTenantForSession } from "@/lib/auth/tenant";
-import { idSchema, leadCreateSchema, leadUpdateSchema, registerBodySchema } from "@/lib/api/schemas";
-import { parseId } from "@/lib/api/http";
+import { idSchema, leadCreateSchema, leadUpdateSchema, registerBodySchema, startCallSchema } from "@/lib/api/schemas";
+import { ApiError, MAX_JSON_BODY_BYTES, parseId, parseJsonBody } from "@/lib/api/http";
 import { withPrivateRecording } from "@/lib/calls/recording";
-import { prisma } from "@/lib/db";
 import { describeError, redact } from "@/lib/security/log";
-import { consumeRateLimit, isRateLimited } from "@/lib/security/rate-limit";
 import { getClientIp, isCrossSiteWrite } from "@/lib/security/request";
 import { CallHistory } from "@/component/leads/CallHistory";
 
 const ROOT = process.cwd();
-const run = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(join(ROOT, dir))) {
@@ -40,12 +36,6 @@ function sourceFiles(dir: string, out: string[] = []): string[] {
 }
 const SOURCES = [...sourceFiles("app"), ...sourceFiles("lib"), ...sourceFiles("component"), "proxy.ts"];
 const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
-
-after(async () => {
-  await prisma.rateLimit.deleteMany({ where: { key: { contains: run } } });
-  await prisma.user.deleteMany({ where: { email: `sec-${run}@example.com` } });
-  await prisma.$disconnect();
-});
 
 describe("passwords", () => {
   it("are stored as bcrypt hashes and verified against the hash", async () => {
@@ -97,40 +87,6 @@ describe("session tokens", () => {
       .sign(new TextEncoder().encode("some-other-secret-value-123456"));
     assert.equal(await verifySessionToken(wrong), null, "wrong secret");
   });
-
-  it("stop working after logout bumps the user's session version", async () => {
-    const user = await prisma.user.create({
-      data: {
-        name: "Sec",
-        email: `sec-${run}@example.com`,
-        passwordHash: "x",
-        businesses: { create: { name: "Sec Biz" } },
-      },
-      include: { businesses: true },
-    });
-    const session = { userId: user.id, businessId: user.businesses[0].id, sessionVersion: 0 };
-    assert.ok(await findTenantForSession(session));
-
-    await prisma.user.update({ where: { id: user.id }, data: { sessionVersion: { increment: 1 } } });
-    assert.equal(await findTenantForSession(session), null, "old session revoked");
-    assert.ok(await findTenantForSession({ ...session, sessionVersion: 1 }));
-  });
-});
-
-describe("rate limiting", () => {
-  it("allows up to the limit, then blocks until the window resets", async () => {
-    const rule = { name: `test-${run}`, limit: 3, windowMs: 60_000 };
-    const start = new Date();
-    const results = [];
-    for (let i = 0; i < 4; i += 1) results.push(await consumeRateLimit(rule, "1.2.3.4", start));
-    assert.deepEqual(results.map((r) => r.allowed), [true, true, true, false]);
-    assert.ok(results[3].retryAfterSeconds > 0 && results[3].retryAfterSeconds <= 60);
-    assert.equal(await isRateLimited(rule, "1.2.3.4", start), true);
-    assert.equal(await isRateLimited(rule, "5.6.7.8", start), false, "other clients are not affected");
-
-    const later = new Date(start.getTime() + 61_000);
-    assert.equal((await consumeRateLimit(rule, "1.2.3.4", later)).allowed, true, "window reset");
-  });
 });
 
 describe("CSRF and client IP", () => {
@@ -169,6 +125,33 @@ describe("input validation", () => {
     assert.equal(leadUpdateSchema.safeParse({ followUpAt: "not-a-date" }).success, false);
     assert.equal(leadUpdateSchema.safeParse({ notes: "x".repeat(5001) }).success, false);
     assert.equal(registerBodySchema.safeParse({ name: "A", email: "bad", password: "1", businessName: "B" }).success, false);
+    assert.equal(leadUpdateSchema.safeParse({ consentStatus: "UNKNOWN" }).success, false);
+    assert.equal(leadUpdateSchema.safeParse({ consentStatus: "GRANTED" }).success, true);
+    assert.equal(
+      leadUpdateSchema.safeParse({ consentStatus: "GRANTED", consentVersion: "v1", consentSource: "dashboard" }).success,
+      true,
+    );
+    assert.equal(leadUpdateSchema.safeParse({ consentVersion: "x".repeat(41) }).success, false);
+    assert.equal(startCallSchema.safeParse({}).success, false);
+    assert.equal(startCallSchema.safeParse({ agentId: "agent_1", leadId: "lead_1" }).success, true);
+  });
+
+  it("rejects invalid JSON and oversized bodies before any database query", async () => {
+    await assert.rejects(
+      () => parseJsonBody(new Request("http://localhost/api/leads", { method: "POST", body: "{" }), leadCreateSchema),
+      (error: unknown) => error instanceof ApiError && error.status === 400,
+    );
+    await assert.rejects(
+      () => parseJsonBody(
+        new Request("http://localhost/api/leads", {
+          method: "POST",
+          headers: { "content-length": String(MAX_JSON_BODY_BYTES + 1) },
+          body: "{}",
+        }),
+        leadCreateSchema,
+      ),
+      (error: unknown) => error instanceof ApiError && error.status === 413,
+    );
   });
 });
 

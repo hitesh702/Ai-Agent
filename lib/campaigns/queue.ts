@@ -1,4 +1,4 @@
-import { CallStatus, CampaignLeadStatus, CampaignStatus, LeadStatus } from "@prisma/client";
+import { CallStatus, CampaignLeadStatus, CampaignStatus, ConsentStatus, LeadStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { classifyCallOutcome, type CallOutcome } from "@/lib/calling/outcome";
 import {
@@ -8,6 +8,8 @@ import {
   type StartCallFn,
 } from "@/lib/calling/safe-queue";
 import { isWithinCallingWindow } from "@/lib/followups/schedule";
+import { INDIA_LEGAL_CALLING_WINDOW } from "@/lib/calling/compliance";
+import { callableLeadWhere } from "@/lib/privacy/contact";
 import { campaignWindow, decideAfterCall } from "./rules";
 
 /** Wait this long for the end-of-call report before finalizing from the stored call. */
@@ -192,6 +194,19 @@ async function skipBlockedLeads(campaignId: string, maxAttempts: number) {
     where: { ...pending, lead: { doNotCall: true } },
     data: skip("OPTED_OUT"),
   });
+  const noConsent = await prisma.campaignLead.updateMany({
+    where: {
+      ...pending,
+      lead: {
+        OR: [
+          { consentStatus: { not: ConsentStatus.GRANTED } },
+          { consentAt: null },
+          { consentVersion: null },
+        ],
+      },
+    },
+    data: skip("NO_CONSENT"),
+  });
   const refused = await prisma.campaignLead.updateMany({
     where: { ...pending, lead: { status: LeadStatus.NOT_INTERESTED } },
     data: skip("REFUSED"),
@@ -201,11 +216,12 @@ async function skipBlockedLeads(campaignId: string, maxAttempts: number) {
     data: skip("MAX_ATTEMPTS"),
   });
 
-  const total = optedOut.count + refused.count + exhausted.count;
+  const total = optedOut.count + noConsent.count + refused.count + exhausted.count;
   if (total > 0) {
     console.info("[campaign] leads skipped", {
       campaignId,
       optedOut: optedOut.count,
+      noConsent: noConsent.count,
       refused: refused.count,
       maxAttempts: exhausted.count,
     });
@@ -266,7 +282,11 @@ export async function processCampaignQueue(
   if (!campaign.business.callingEnabled) {
     return { ...result, state: "calling_disabled" };
   }
-  if (!isWithinCallingWindow(now, campaignWindow(campaign, campaign.business.timezone))) {
+  const businessWindow = campaignWindow(campaign, campaign.business.timezone);
+  if (
+    !isWithinCallingWindow(now, INDIA_LEGAL_CALLING_WINDOW) ||
+    !isWithinCallingWindow(now, businessWindow)
+  ) {
     return { ...result, state: "outside_schedule" };
   }
 
@@ -278,8 +298,7 @@ export async function processCampaignQueue(
       OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }],
       lead: {
         businessId: campaign.businessId,
-        doNotCall: false,
-        status: { not: LeadStatus.NOT_INTERESTED },
+        ...callableLeadWhere(),
         // Skip leads already on a call (e.g. from another campaign or a manual call).
         calls: {
           none: {
@@ -326,6 +345,7 @@ export async function processCampaignQueue(
         campaignLeadId: candidate.id,
       },
       options.startCall,
+      { now },
     );
 
     if (res.ok && !res.deferred) {
@@ -343,9 +363,13 @@ export async function processCampaignQueue(
     }
     if (res.httpStatus === 403) {
       await revertClaim(candidate.id);
+      if (res.code === "outside_calling_hours" || res.code === "outside_business_hours") {
+        return { ...result, state: "outside_schedule" };
+      }
+      const lastOutcome = res.code === "consent_required" ? "NO_CONSENT" : "OPTED_OUT";
       await prisma.campaignLead.update({
         where: { id: candidate.id },
-        data: { status: CampaignLeadStatus.SKIPPED, lastOutcome: "OPTED_OUT" },
+        data: { status: CampaignLeadStatus.SKIPPED, lastOutcome },
       });
       result.skipped++;
       continue;

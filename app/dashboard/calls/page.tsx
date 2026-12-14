@@ -1,4 +1,5 @@
 import { StartCallForm } from "@/component/StartCallForm";
+import { BrowserVoiceTestPanel } from "@/component/voice/BrowserVoiceTestPanel";
 import { prisma } from "@/lib/db";
 import { isTelephonyConfigured } from "@/lib/telephony";
 import { getCurrentWorkspace } from "@/lib/workspace";
@@ -30,12 +31,28 @@ export default async function CallsPage() {
       <header className="dash-header">
         <h1>Calls</h1>
         <p>
-          Start a real AI phone call through the telephony provider abstraction.
+          Test an agent in the browser, or place a real phone call. Browser
+          testing does not use a phone number.
         </p>
       </header>
 
       <section className="dash-panel">
-        <h2>Start test call</h2>
+        <h2>Browser Voice Test</h2>
+        <p className="voice-note">
+          Uses the Vapi Web SDK in this browser. It does not call the phone
+          API and does not need VAPI_PHONE_NUMBER_ID.
+        </p>
+        <BrowserVoiceTestPanel
+          agents={agents.map((agent) => ({
+            id: agent.id,
+            name: agent.name,
+            language: agent.language,
+          }))}
+        />
+      </section>
+
+      <section className="dash-panel" style={{ marginTop: 16 }}>
+        <h2>Start phone call</h2>
         <StartCallForm
           configured={isTelephonyConfigured()}
           agents={agents.map((a) => ({

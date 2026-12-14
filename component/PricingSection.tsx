@@ -77,12 +77,11 @@ export default function PricingSection() {
                 {plan.description}
               </p>
 
-              <Link
-                href="/register"
-                className="pricing-button"
-              >
-                {plan.button}
-              </Link>
+             <Link
+              href={plan.name === "BUSINESS" ? "/contact" : "/register"}
+           className="pricing-button">
+  {plan.button}
+</Link>
             </article>
           ))}
         </div>

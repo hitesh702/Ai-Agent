@@ -1,25 +1,23 @@
 "use client";
-import "./FAQSection.css";
-
 
 import { useState } from "react";
 import "./FAQSection.css";
 
 const FAQS = [
   {
-    question: "What is CallAI?",
+    question: "What is Smartcall?",
     answer:
-      "CallAI is an AI voice calling platform that helps businesses call leads, have natural conversations, qualify enquiries, and organize follow-ups.",
+      "Smartcall is an AI voice calling platform that helps businesses call leads, have natural conversations, qualify enquiries, and organize follow-ups.",
   },
   {
-    question: "Can CallAI speak Hindi and Hinglish?",
+    question: "Can Smartcall speak Hindi and Hinglish?",
     answer:
-      "Yes. CallAI is designed to support Hindi, Hinglish, and English conversations so businesses can communicate with customers naturally.",
+      "Yes. Smartcall is designed to support Hindi, Hinglish, and English conversations so businesses can communicate with customers naturally.",
   },
   {
-    question: "Can I use CallAI for my coaching institute?",
+    question: "Can I use Smartcall for my coaching institute?",
     answer:
-      "Yes. Coaching institutes can use CallAI to contact new enquiries, understand course requirements, identify interested students, and manage follow-ups.",
+      "Yes. Coaching institutes can use Smartcall to contact new enquiries, understand course requirements, identify interested students, and manage follow-ups.",
   },
   {
     question: "Will I get a transcript after the call?",
@@ -27,14 +25,14 @@ const FAQS = [
       "Yes. Call conversations can be converted into transcripts so your team can review what was discussed with each lead.",
   },
   {
-    question: "Can CallAI automatically qualify leads?",
+    question: "Can Smartcall automatically qualify leads?",
     answer:
       "Yes. Based on the conversation, leads can be classified into outcomes such as interested, not interested, or follow-up.",
   },
   {
-    question: "Do I need a technical team to use CallAI?",
+    question: "Do I need a technical team to use Smartcall?",
     answer:
-      "No. CallAI is designed as a business-focused platform so teams can configure their AI agent and manage leads without building the calling system themselves.",
+      "No. Smartcall is designed as a business-focused platform so teams can configure their AI agent and manage leads without building the calling system themselves.",
   },
 ];
 
@@ -58,7 +56,7 @@ export default function FAQSection() {
           </h2>
 
           <p>
-            Everything you need to know about using CallAI for your
+            Everything you need to know about using Smartcall for your
             business.
           </p>
         </div>

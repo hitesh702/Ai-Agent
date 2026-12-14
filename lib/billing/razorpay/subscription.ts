@@ -1,41 +1,25 @@
 
 
 import "server-only";
+import type Razorpay from "razorpay";
 import { getRazorpayClient } from "./client";
+import { subscriptionCreateParams, type SubscriptionCreateInput } from "./subscription-request";
 
-interface CreateSubscriptionInput {
-  planId: string;
-  totalCount: number;
-  quantity?: number;
-  customerNotify?: boolean;
-  notes?: Record<string, string>;
-}
+type SubscriptionApi = Pick<Razorpay, "subscriptions">;
 
 export async function createRazorpaySubscription(
-  input: CreateSubscriptionInput
+  input: SubscriptionCreateInput,
+  client: SubscriptionApi = getRazorpayClient(),
 ) {
-  if (!input.planId.trim()) {
-    throw new Error("Razorpay Plan ID is required");
-  }
-
-  if (!Number.isInteger(input.totalCount) || input.totalCount < 1) {
-    throw new Error("Invalid subscription total count");
-  }
-
-  const razorpay = getRazorpayClient();
-
-  return razorpay.subscriptions.create({
-    plan_id: input.planId,
-    total_count: input.totalCount,
-    quantity: input.quantity ?? 1,
-    customer_notify: input.customerNotify === false ? 0 : 1,
-    notes: input.notes ?? {},
-  });
+  return client.subscriptions.create(subscriptionCreateParams(input));
 }
 
 export async function fetchRazorpayPayment(paymentId: string): Promise<{
+  id: string;
   status: string;
   amountPaise: number | null;
+  currency: string | null;
+  orderId: string | null;
   subscriptionId: string | null;
 }> {
   if (!paymentId.trim()) {
@@ -43,10 +27,18 @@ export async function fetchRazorpayPayment(paymentId: string): Promise<{
   }
   const payment = await getRazorpayClient().payments.fetch(paymentId);
   const amount = typeof payment.amount === "number" ? payment.amount : Number(payment.amount);
-  const extra = payment as { subscription_id?: unknown };
+  const extra = payment as {
+    id?: unknown;
+    currency?: unknown;
+    order_id?: unknown;
+    subscription_id?: unknown;
+  };
   return {
+    id: typeof extra.id === "string" ? extra.id : paymentId,
     status: String(payment.status ?? ""),
     amountPaise: Number.isFinite(amount) ? amount : null,
+    currency: typeof extra.currency === "string" ? extra.currency : null,
+    orderId: typeof extra.order_id === "string" ? extra.order_id : null,
     subscriptionId: typeof extra.subscription_id === "string" ? extra.subscription_id : null,
   };
 }
