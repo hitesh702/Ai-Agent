@@ -166,6 +166,18 @@ describe("appointment booking", () => {
         data: { businessId: otherBusinessId, name: "Other", phone: "9876500003" },
       })
     ).id;
+    for (const id of [businessId, otherBusinessId, nyBusinessId]) {
+      await prisma.subscription.create({
+        data: {
+          businessId: id,
+          plan: "GROWTH",
+          status: "ACTIVE",
+          currentPeriodStart: new Date("2026-01-01T00:00:00.000Z"),
+          currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+        },
+      });
+    }
+
     nyLead = (
       await prisma.lead.create({
         data: { businessId: nyBusinessId, name: "Sam", phone: "2125550100" },

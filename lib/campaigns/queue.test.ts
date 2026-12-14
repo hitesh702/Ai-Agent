@@ -66,6 +66,15 @@ async function setupBusiness(tag: string, leadCount: number) {
   const business = await prisma.business.create({
     data: { ownerId: user.id, name: `CQ ${tag}`, timezone: "Asia/Kolkata" },
   });
+  await prisma.subscription.create({
+    data: {
+      businessId: business.id,
+      plan: "GROWTH",
+      status: "ACTIVE",
+      currentPeriodStart: new Date("2026-01-01T00:00:00.000Z"),
+      currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+    },
+  });
   const agent = await prisma.agent.create({
     data: { businessId: business.id, name: "Agent", active: true },
   });

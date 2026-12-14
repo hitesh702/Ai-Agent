@@ -5,6 +5,7 @@ import {
   requireApiBusiness,
 } from "@/lib/api/http";
 import { knowledgeCreateSchema } from "@/lib/api/schemas";
+import { requirePlanFeature } from "@/lib/billing/entitlements";
 import { prisma } from "@/lib/db";
 
 export async function GET() {
@@ -23,6 +24,7 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const { business } = await requireApiBusiness();
+    await requirePlanFeature(business.id, "knowledge");
     const body = await parseJsonBody(request, knowledgeCreateSchema);
 
     const item = await prisma.businessKnowledge.create({

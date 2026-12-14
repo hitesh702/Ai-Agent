@@ -25,6 +25,8 @@ export type BusinessUsage = {
   includedMinutes: number | null;
   leadsUsed: number;
   includedLeads: number | null;
+  agentsUsed: number;
+  includedAgents: number | null;
   callsUsed: number;
 subscription: SafeSubscription | null; // Add this
 
@@ -68,6 +70,14 @@ export async function getBusinessSubscription(): Promise<SafeSubscription | null
 export function isWithinLimit(used: number, limit: number | null, adding = 1): boolean {
   if (limit === null) return true;
   return used + adding <= limit;
+}
+
+/**
+ * Same comparison the usage-hold update uses: counted rows, plus unexpired
+ * holds from other requests, plus this request, must stay within the limit.
+ */
+export function reservationFits(observed: number, held: number, amount: number, limit: number): boolean {
+  return observed + held + amount <= limit;
 }
 
 export function minutesRemaining(usage: Pick<BusinessUsage, "minutesUsed" | "includedMinutes">) {
@@ -188,13 +198,14 @@ if (!business) {
   const { periodStart, periodEnd } = resolveBillingPeriod(subscription, business.timezone, now);
   const createdAt = { gte: periodStart, lt: periodEnd };
 
-  const [callsUsed, callSeconds, leadsUsed] = await Promise.all([
+  const [callsUsed, callSeconds, leadsUsed, agentsUsed] = await Promise.all([
     prisma.call.count({ where: { businessId: business.id, createdAt } }),
     prisma.call.aggregate({
       where: { businessId: business.id, createdAt, duration: { gt: 0 } },
       _sum: { duration: true },
     }),
     prisma.lead.count({ where: { businessId: business.id, createdAt } }),
+    prisma.agent.count({ where: { businessId: business.id } }),
   ]);
   // Period policy: ceil(sum of positive call seconds / 60). Two 30-second calls are 1 minute.
   // Each call contributes its stored duration once. See lib/billing/minutes.ts.
@@ -225,6 +236,8 @@ if (!business) {
     includedMinutes: limits ? limits.includedMinutes : 0,
     leadsUsed,
     includedLeads: limits ? limits.includedLeads : 0,
+    agentsUsed,
+    includedAgents: limits ? limits.includedAgents : 0,
     callsUsed,
       subscription, 
   };

@@ -112,7 +112,7 @@ function claimPipeline(input: {
 
 async function claim(input: {
   businessId: string;
-  kind: "leads" | "minutes";
+  kind: "leads" | "minutes" | "agents";
   periodStart: Date;
   amount: number;
   observed: number;
@@ -254,6 +254,41 @@ export async function withLeadCapacity<T>(
     await hold.release(false);
     throw error;
   }
+}
+
+const AGENT_EPOCH = new Date(0);
+
+/**
+ * Reserve one AI agent slot for this business. The cap is the number of agents
+ * kept, not a monthly allowance. Existing agents are never deleted when the
+ * count is already over the plan limit.
+ */
+export async function reserveAgentSlot(businessId: string): Promise<CapacityHold> {
+  const usage = await getUsageForBusiness(businessId);
+  if (!usage.hasActiveSubscription) {
+    throw new ApiError(402, "Subscribe to a plan before creating an AI agent.");
+  }
+  if (usage.includedAgents === null) return { release: async () => {} };
+  const claimed = await claim({
+    businessId,
+    kind: "agents",
+    periodStart: AGENT_EPOCH,
+    amount: 1,
+    observed: usage.agentsUsed,
+    limit: usage.includedAgents,
+    ttlMs: LEAD_HOLD_MS,
+  });
+  if (!claimed.accepted) {
+    throw new ApiError(402, "This plan has no AI agent slots left.");
+  }
+  let released = false;
+  return {
+    release: async (commit = false) => {
+      if (released) return;
+      released = true;
+      await dropHold(claimed.key, claimed.holdId, commit);
+    },
+  };
 }
 
 /**

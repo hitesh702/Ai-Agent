@@ -1,10 +1,14 @@
 import Link from "next/link";
 import SubscriptionButton from "@/component/billing/SubscriptionButton"
 import {
+  featureLabel,
   formatPlanLimit,
   formatPlanPrice,
+  getPlan,
   listPlans,
+  planHasFeature,
   planLabel,
+  type PlanFeature,
 } from "@/lib/billing/plans";
 import { getUsageForBusiness } from "@/lib/billing/usage";
 import { getCurrentWorkspace } from "@/lib/workspace";
@@ -84,15 +88,32 @@ const subscription = usage.subscription;
       <div className="dash-grid billing-usage-grid">
         <UsageCard label="Voice Minutes" used={usage.minutesUsed} limit={usage.includedMinutes} />
         <UsageCard label="Leads" used={usage.leadsUsed} limit={usage.includedLeads} />
+        <UsageCard label="AI agents" used={usage.agentsUsed} limit={usage.includedAgents} />
         <UsageCard label="Calls" used={usage.callsUsed} />
       </div>
+
+      {usage.plan === "STARTER" ? (
+        <section className="dash-panel billing-locked">
+          <h2>Growth features</h2>
+          <p>These stay locked on Starter. Existing records remain available.</p>
+          <ul>
+            {getPlan("GROWTH").features.filter((feature) => !planHasFeature("STARTER", feature)).map((feature) => (
+              <li key={feature}>{featureLabel(feature)}</li>
+            ))}
+          </ul>
+          <a href="#growth-plan" className="billing-subscribe-btn">Upgrade to Growth</a>
+        </section>
+      ) : null}
 
       <h2 className="billing-section-title">Plans</h2>
       <div className="billing-plans">
         {listPlans().map((plan) => {
           const isCurrent = usage.hasActiveSubscription && plan.plan === usage.plan;
+          const locked = usage.plan === "STARTER"
+            ? plan.features.filter((feature: PlanFeature) => !planHasFeature("STARTER", feature))
+            : [];
           return (
-            <article key={plan.plan} className={`billing-plan${isCurrent ? " is-current" : ""}`}>
+            <article id={plan.plan === "GROWTH" ? "growth-plan" : undefined} key={plan.plan} className={`billing-plan${isCurrent ? " is-current" : ""}`}>
              <div className="billing-plan-head">
   <h3>{plan.plan}</h3>
 
@@ -115,10 +136,17 @@ const subscription = usage.subscription;
                   <dt>Included leads</dt>
                   <dd>{formatPlanLimit(plan.includedLeads)}</dd>
                 </div>
+                <div>
+                  <dt>AI agents</dt>
+                  <dd>{formatPlanLimit(plan.includedAgents)}</dd>
+                </div>
               </dl>
               <ul className="billing-features">
                 {plan.features.map((feature) => (
-                  <li key={feature}>{feature}</li>
+                  <li key={feature} className={locked.includes(feature) ? "is-locked" : undefined}>
+                    {featureLabel(feature)}
+                    {locked.includes(feature) ? <span> Growth</span> : null}
+                  </li>
                 ))}
               </ul>
               <SubscriptionButton

@@ -118,6 +118,9 @@ function describeActivation(
       message: `Campaign ${verb}. It is outside the calling schedule now, so calls will begin in the next allowed window.`,
     };
   }
+  if (tick?.state === "not_entitled") {
+    return { error: "Bulk calling campaigns are included with Growth. Upgrade to use them." };
+  }
   if (tick?.state === "calling_disabled") {
     return {
       success: true,

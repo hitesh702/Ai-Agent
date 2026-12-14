@@ -44,13 +44,12 @@ export default function TermsPage() {
           Checkout offers two monthly plans, charged in INR through Razorpay:
         </p>
         <ul>
-          <li>Starter: ₹2,999 per month, 500 voice minutes, and 100 new leads.</li>
-          <li>Growth: ₹6,999 per month, 1,500 voice minutes, and 500 new leads.</li>
+          <li>Starter: ₹599 per month, 50 voice minutes, 100 new leads, and 1 AI agent.</li>
+          <li>Growth: ₹1,999 per month, 200 voice minutes, 500 new leads, and 3 AI agents.</li>
         </ul>
         <p>
           The Business plan is custom and is not sold through checkout. The
-          homepage pricing cards do not currently show these amounts. The
-          billing page and checkout use the amounts above.
+          homepage pricing cards and the billing page use the amounts above.
         </p>
         <p>
           A new subscription is created for 12 billing cycles. Calling and

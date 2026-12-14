@@ -126,6 +126,36 @@
    DESCRIPTION
 ========================= */
 
+.pricing-price {
+  margin: 8px 0 0;
+  color: #111827;
+  font-size: 36px;
+  font-weight: 750;
+  letter-spacing: -1px;
+}
+
+.pricing-price small {
+  margin-left: 4px;
+  color: #6b7280;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pricing-limits,
+.pricing-features {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  color: #374151;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.pricing-features {
+  flex: 1;
+  margin-bottom: 20px;
+}
+
 .pricing-card > p:not(.pricing-label) {
   max-width: 300px;
   margin: 0;

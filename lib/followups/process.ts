@@ -1,4 +1,5 @@
 import { FollowUpStatus } from "@prisma/client";
+import { businessHasFeature } from "@/lib/billing/entitlements";
 import { prisma } from "@/lib/db";
 import { enqueueOutboundCall } from "@/lib/calling/safe-queue";
 import { validateFollowUpForCalling } from "./validate";
@@ -22,7 +23,7 @@ export async function processDueFollowUps(
       scheduledAt: { lte: now },
     },
     orderBy: { scheduledAt: "asc" },
-    take: BATCH_LIMIT,
+    take: BATCH_LIMIT * 5,
   });
 
   const summary = {
@@ -35,13 +36,29 @@ export async function processDueFollowUps(
     failed: 0,
   };
 
+  const entitled = new Map<string, boolean>();
+  async function mayProcess(businessId: string) {
+    const known = entitled.get(businessId);
+    if (known !== undefined) return known;
+    const allowed = await businessHasFeature(businessId, "followups");
+    entitled.set(businessId, allowed);
+    return allowed;
+  }
+
+  let claimedCount = 0;
   for (const item of due) {
+    if (claimedCount >= BATCH_LIMIT) break;
+    if (!(await mayProcess(item.businessId))) {
+      summary.skipped += 1;
+      continue;
+    }
     // Claim: only one worker wins
     const claimed = await prisma.followUp.updateMany({
       where: { id: item.id, status: FollowUpStatus.PENDING },
       data: { status: FollowUpStatus.READY },
     });
     if (claimed.count === 0) continue;
+    claimedCount += 1;
 
     const result = await processReadyFollowUp(item.id, now);
     summary[result]++;
@@ -59,6 +76,10 @@ export async function processDueFollowUps(
   });
 
   for (const item of readyDeferred) {
+    if (!(await mayProcess(item.businessId))) {
+      summary.skipped += 1;
+      continue;
+    }
     const result = await processReadyFollowUp(item.id, now);
     if (result === "queued") summary.queued++;
     else if (result === "deferred") summary.deferred++;

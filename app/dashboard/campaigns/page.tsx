@@ -2,6 +2,8 @@ import Link from "next/link";
 import { CampaignForm } from "@/component/CampaignForm";
 import { CampaignStatusBadge } from "@/component/CampaignStatusBadge";
 import { formatCampaignSchedule } from "@/lib/campaigns/rules";
+import { planHasFeature } from "@/lib/billing/plans";
+import { getUsageForBusiness } from "@/lib/billing/usage";
 import { prisma } from "@/lib/db";
 import { getCurrentWorkspace } from "@/lib/workspace";
 import "../../auth.css";
@@ -11,6 +13,8 @@ import "./campaigns.css";
 export default async function CampaignsPage() {
   const { business } = await getCurrentWorkspace();
   const timezone = business.timezone || "Asia/Kolkata";
+  const usage = await getUsageForBusiness(business.id);
+  const canCreate = planHasFeature(usage.plan, "campaigns");
 
   const [campaigns, agents, leads] = await Promise.all([
     prisma.campaign.findMany({
@@ -103,7 +107,13 @@ export default async function CampaignsPage() {
 
       <section className="dash-panel">
         <h2>Create campaign</h2>
-        <CampaignForm
+        {canCreate ? null : (
+          <p>
+            Bulk calling campaigns are included with Growth. Existing campaigns stay in the list.{" "}
+            <Link href="/dashboard/billing">Upgrade to Growth</Link>
+          </p>
+        )}
+        {canCreate ? <CampaignForm
           timezone={timezone}
           agents={agents.map((a) => ({ id: a.id, name: a.name }))}
           leads={leads.map((l) => ({
@@ -115,7 +125,7 @@ export default async function CampaignsPage() {
                 ? "not interested"
                 : null,
           }))}
-        />
+        /> : null}
       </section>
     </>
   );

@@ -2,6 +2,7 @@ import { CampaignLeadStatus, CampaignStatus } from "@prisma/client";
 import type { z } from "zod";
 import { ApiError } from "@/lib/api/http";
 import { campaignConfigSchema, type campaignCreateSchema } from "@/lib/api/schemas";
+import { requirePlanFeature } from "@/lib/billing/entitlements";
 import { prisma } from "@/lib/db";
 import { callableLeadWhere } from "@/lib/privacy/contact";
 import { processCampaignQueue } from "./queue";
@@ -58,6 +59,7 @@ function configData(input: CampaignInput) {
 }
 
 export async function createCampaign(businessId: string, input: CampaignInput) {
+  await requirePlanFeature(businessId, "campaigns");
   const leadIds = [...new Set(input.leadIds)];
   await assertOwnedAgentAndLeads(businessId, input.agentId, leadIds);
   return prisma.campaign.create({
@@ -182,6 +184,7 @@ async function activateCampaign(
   from: CampaignStatus[],
   label: "started" | "resumed",
 ) {
+  await requirePlanFeature(businessId, "campaigns");
   const { campaign, errors } = await getCampaignReadiness(businessId, campaignId);
   if (!from.includes(campaign.status)) {
     if (campaign.status === CampaignStatus.DRAFT) {

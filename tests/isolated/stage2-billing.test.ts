@@ -209,7 +209,7 @@ describe("isolated stage 2 billing", () => {
     assert.equal(ledgerSeconds, 60);
     assert.equal(billedMinutes, 1);
     assert.equal(usage.minutesUsed, billedMinutes);
-    assert.equal(usage.includedMinutes, 500);
+    assert.equal(usage.includedMinutes, 50);
     assert.equal(runtime.minutesRemaining(usage), true);
   });
 

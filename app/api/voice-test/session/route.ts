@@ -7,6 +7,7 @@ import {
   requireApiBusiness,
 } from "@/lib/api/http";
 import { idSchema } from "@/lib/api/schemas";
+import { getUsageForBusiness } from "@/lib/billing/usage";
 import { prisma } from "@/lib/db";
 import { getClientIp } from "@/lib/security/request";
 import { enforceRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
@@ -88,6 +89,14 @@ export async function POST(request: Request) {
         503,
         "Browser voice testing is not configured. Set VAPI_API_KEY and VAPI_ORG_ID on the server. A phone number is not required.",
       );
+    }
+
+    const usage = await getUsageForBusiness(business.id);
+    if (!usage.hasActiveSubscription) {
+      throw new ApiError(402, "Subscribe to a plan before starting a browser voice test.");
+    }
+    if (usage.includedMinutes !== null && usage.minutesUsed >= usage.includedMinutes) {
+      throw new ApiError(402, "This plan has no calling minutes left for this period.");
     }
 
     const agent = await prisma.agent.findFirst({

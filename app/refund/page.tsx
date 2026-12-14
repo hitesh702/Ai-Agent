@@ -42,7 +42,7 @@ export default function RefundPage() {
       <LegalSection title="Renewal and billing">
         <p>
           Checkout creates the subscription for 12 billing cycles at the plan
-          price: ₹2,999 per month for Starter or ₹6,999 per month for Growth.
+          price: ₹599 per month for Starter or ₹1,999 per month for Growth.
           Razorpay collects each successful charge. A successful activation
           or charge is what marks the subscription active. The browser&apos;s
           payment success screen is checked against Razorpay and is not, by

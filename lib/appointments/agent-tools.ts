@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ApiError } from "@/lib/api/http";
 import { prisma } from "@/lib/db";
 import { VAPI_TOOL_WEBHOOK_PATH, vapiPublicUrl } from "@/lib/telephony/vapi-outbound";
 import { signCallToken, verifyCallToken } from "@/lib/telephony/webhook-auth";
@@ -203,7 +204,9 @@ async function createAppointmentTool(rawArgs: unknown, ctx: ToolCallContext, now
   if (!args.success) return invalidArgs(args.error);
 
   const timeZone = await businessTimeZone(ctx.businessId);
-  const booking = await bookAppointment(
+  let booking;
+  try {
+    booking = await bookAppointment(
     ctx.businessId,
     {
       leadId: ctx.leadId,
@@ -215,6 +218,10 @@ async function createAppointmentTool(rawArgs: unknown, ctx: ToolCallContext, now
     },
     now,
   );
+  } catch (error) {
+    if (error instanceof ApiError) return reply({ success: false, error: error.message });
+    throw error;
+  }
 
   if (!booking.ok) {
     return reply({

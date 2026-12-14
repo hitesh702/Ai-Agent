@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { ApiError, handleApiError, jsonOk, requireApiBusiness } from "@/lib/api/http";
 import { analyticsQuerySchema, getAnalytics } from "@/lib/analytics/analytics";
+import { requirePlanFeature } from "@/lib/billing/entitlements";
 import { describeError } from "@/lib/security/log";
 
 /**
@@ -20,6 +21,9 @@ export async function GET(request: NextRequest) {
     if (!query.success) {
       throw new ApiError(400, query.error.issues[0]?.message ?? "Invalid analytics filter");
     }
+    const advanced = query.data.range === "7d" || query.data.range === "30d" || query.data.range === "custom"
+      || Boolean(query.data.startDate);
+    await requirePlanFeature(business.id, advanced ? "advanced_analytics" : "basic_analytics");
 
     return jsonOk(await getAnalytics(business.id, query.data));
   } catch (error) {

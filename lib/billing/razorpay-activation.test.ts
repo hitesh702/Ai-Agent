@@ -130,7 +130,7 @@ function body(input: {
         entity: {
           id: "pay_unit",
           status: input.paymentStatus ?? "captured",
-          amount: input.amount ?? 299900,
+          amount: input.amount ?? 59900,
           currency: input.currency ?? "INR",
           order_id: orderId,
           subscription_id:
@@ -144,7 +144,7 @@ function body(input: {
               entity: {
                 id: input.linkedOrderId ?? orderId,
                 status: input.orderStatus ?? "paid",
-                amount: input.orderAmount ?? input.amount ?? 299900,
+                amount: input.orderAmount ?? input.amount ?? 59900,
                 currency: input.currency ?? "INR",
               },
             },

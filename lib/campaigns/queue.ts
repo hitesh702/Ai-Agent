@@ -1,4 +1,5 @@
 import { CallStatus, CampaignLeadStatus, CampaignStatus, ConsentStatus, LeadStatus } from "@prisma/client";
+import { businessHasFeature } from "@/lib/billing/entitlements";
 import { prisma } from "@/lib/db";
 import { classifyCallOutcome, type CallOutcome } from "@/lib/calling/outcome";
 import {
@@ -26,6 +27,7 @@ export type CampaignTickResult = {
     | "failed"
     | "outside_schedule"
     | "calling_disabled"
+    | "not_entitled"
     | "processed";
   started: number;
   skipped: number;
@@ -268,6 +270,9 @@ export async function processCampaignQueue(
   });
   if (!campaign || campaign.status !== CampaignStatus.RUNNING) {
     return { ...result, state: "not_running" };
+  }
+  if (!(await businessHasFeature(campaign.businessId, "campaigns"))) {
+    return { ...result, state: "not_entitled" };
   }
 
   result.reconciled = await reconcileCallingLeads(campaign.id, now);

@@ -1,17 +1,28 @@
 /**
- * The ONLY place where CallAI plan prices and limits are defined.
- * Every page, API route and limit check reads from here.
- *
- * These are configuration values, not final pricing: use lib/billing/costs.ts
- * to measure real provider costs before deciding customer prices.
+ * The only place where Smartcall plan prices, limits and feature entitlements
+ * are defined. Pages, checkout and server checks read from here.
  */
 
 export type PlanName = "STARTER" | "GROWTH" | "BUSINESS";
 
+export type PlanFeature =
+  | "transcripts"
+  | "summaries"
+  | "qualification"
+  | "knowledge"
+  | "basic_analytics"
+  | "standard_support"
+  | "csv_import"
+  | "campaigns"
+  | "followups"
+  | "appointments"
+  | "advanced_analytics"
+  | "priority_support";
+
 export type BillingPlan = {
   plan: PlanName;
   /**
-   * Price in INR for one Razorpay cycle. `null` = custom pricing.
+   * Price in INR for one Razorpay cycle. `null` = custom pricing, no checkout.
    * This is not a cycle length. The period is Razorpay current_start/current_end.
    */
   monthlyPrice: number | null;
@@ -19,8 +30,44 @@ export type BillingPlan = {
   includedMinutes: number | null;
   /** New leads per billing period. `null` = custom / no fixed limit. */
   includedLeads: number | null;
-  features: string[];
+  /** AI agents the business may keep. `null` = custom / no fixed limit. */
+  includedAgents: number | null;
+  features: readonly PlanFeature[];
 };
+
+export const FEATURE_LABELS: Readonly<Record<PlanFeature, string>> = {
+  transcripts: "Call transcripts",
+  summaries: "AI summaries",
+  qualification: "Lead qualification",
+  knowledge: "Business knowledge base",
+  basic_analytics: "Basic analytics",
+  standard_support: "Standard support",
+  csv_import: "CSV import",
+  campaigns: "Bulk calling campaigns",
+  followups: "Automatic follow-ups",
+  appointments: "Appointment booking",
+  advanced_analytics: "Advanced analytics",
+  priority_support: "Priority support",
+};
+
+const STARTER_FEATURES = [
+  "transcripts",
+  "summaries",
+  "qualification",
+  "knowledge",
+  "basic_analytics",
+  "standard_support",
+] as const satisfies readonly PlanFeature[];
+
+const GROWTH_FEATURES = [
+  ...STARTER_FEATURES,
+  "csv_import",
+  "campaigns",
+  "followups",
+  "appointments",
+  "advanced_analytics",
+  "priority_support",
+] as const satisfies readonly PlanFeature[];
 
 export const PLAN_NAMES: readonly PlanName[] = ["STARTER", "GROWTH", "BUSINESS"];
 
@@ -35,24 +82,20 @@ function definePlans(plans: Record<PlanName, BillingPlan>) {
 export const BILLING_PLANS: Readonly<Record<PlanName, Readonly<BillingPlan>>> = definePlans({
   STARTER: {
     plan: "STARTER",
-    monthlyPrice: 2999,
-    includedMinutes: 500,
+    monthlyPrice: 599,
+    includedMinutes: 50,
     includedLeads: 100,
-    features: ["AI voice calls", "Hindi and Hinglish", "Lead qualification", "Call transcripts"],
+    includedAgents: 1,
+    features: STARTER_FEATURES,
   },
 
   GROWTH: {
     plan: "GROWTH",
-    monthlyPrice: 6999,
-    includedMinutes: 1500,
+    monthlyPrice: 1999,
+    includedMinutes: 200,
     includedLeads: 500,
-    features: [
-      "Everything in Starter",
-      "More calling minutes",
-      "Follow-ups",
-      "AI summaries",
-      "Analytics",
-    ],
+    includedAgents: 3,
+    features: GROWTH_FEATURES,
   },
 
   BUSINESS: {
@@ -60,7 +103,8 @@ export const BILLING_PLANS: Readonly<Record<PlanName, Readonly<BillingPlan>>> = 
     monthlyPrice: null,
     includedMinutes: null,
     includedLeads: null,
-    features: ["Custom usage", "Multiple agents", "Advanced analytics", "Priority support"],
+    includedAgents: null,
+    features: GROWTH_FEATURES,
   },
 });
 
@@ -87,12 +131,26 @@ export function planLabel(name: PlanName): string {
   return name.charAt(0) + name.slice(1).toLowerCase();
 }
 
-/** 2999 → "₹2,999", null → "Custom" */
+/** 599 → "₹599", null → "Custom" */
 export function formatPlanPrice(price: number | null): string {
   return price === null ? "Custom" : `₹${price.toLocaleString("en-IN")}`;
 }
 
-/** 1500 → "1,500", null → "Custom" */
+/** 200 → "200", null → "Custom" */
 export function formatPlanLimit(limit: number | null): string {
   return limit === null ? "Custom" : limit.toLocaleString("en-IN");
+}
+
+/** Razorpay charges paise. Starter is 59900 and Growth is 199900. */
+export function planAmountPaise(plan: PlanName): number | null {
+  const price = getPlan(plan).monthlyPrice;
+  return price == null ? null : price * 100;
+}
+
+export function featureLabel(feature: PlanFeature): string {
+  return FEATURE_LABELS[feature];
+}
+
+export function planHasFeature(plan: PlanName | null, feature: PlanFeature): boolean {
+  return plan !== null && getPlan(plan).features.includes(feature);
 }

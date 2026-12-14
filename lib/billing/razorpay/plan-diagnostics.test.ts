@@ -66,20 +66,20 @@ describe("razorpay plan diagnostics", () => {
       mode: "test",
       credentialsConfigured: true,
       planIdFor: (plan) => (plan === "STARTER" ? "plan_starter123" : "plan_growth123"),
-      expectedAmountPaise: (plan) => (plan === "STARTER" ? 299900 : 699900),
+      expectedAmountPaise: (plan) => (plan === "STARTER" ? 59900 : 199900),
       fetchPlan: async (planId) => {
         seen.push(planId);
-        return monthlyPlan(planId === "plan_starter123" ? 299900 : 699900);
+        return monthlyPlan(planId === "plan_starter123" ? 59900 : 199900);
       },
     });
     assert.deepEqual(seen, ["plan_starter123", "plan_growth123"]);
     assert.equal(results[0]?.planExists, true);
-    assert.equal(results[0]?.expectedAmount, 299900);
-    assert.equal(results[0]?.actualAmount, 299900);
+    assert.equal(results[0]?.expectedAmount, 59900);
+    assert.equal(results[0]?.actualAmount, 59900);
     assert.equal(results[0]?.monthly, true);
     assert.equal(results[0]?.httpStatus, 200);
     assert.equal(results[0]?.description, null);
-    assert.equal(results[1]?.actualAmount, 699900);
+    assert.equal(results[1]?.actualAmount, 199900);
     assert.equal(JSON.stringify(results).includes("rzp_"), false);
   });
 
@@ -89,10 +89,10 @@ describe("razorpay plan diagnostics", () => {
       mode: "live",
       credentialsConfigured: true,
       planIdFor: () => "plan_starter123",
-      expectedAmountPaise: () => 299900,
+      expectedAmountPaise: () => 59900,
       fetchPlan: async () => {
         calls += 1;
-        return monthlyPlan(299900);
+        return monthlyPlan(59900);
       },
     });
     assert.equal(calls, 0);
@@ -106,7 +106,7 @@ describe("razorpay plan diagnostics", () => {
       mode: "test",
       credentialsConfigured: true,
       planIdFor: (plan) => (plan === "STARTER" ? "plan_missing" : "plan_growth123"),
-      expectedAmountPaise: () => 299900,
+      expectedAmountPaise: () => 59900,
       fetchPlan: async (planId) => {
         if (planId === "plan_missing") {
           throw {
@@ -116,7 +116,7 @@ describe("razorpay plan diagnostics", () => {
             },
           };
         }
-        return monthlyPlan(699900);
+        return monthlyPlan(199900);
       },
     });
     assert.equal(results[0]?.planExists, false);
@@ -125,7 +125,7 @@ describe("razorpay plan diagnostics", () => {
     assert.equal(results[0]?.description?.includes("rzp_test_"), false);
     assert.equal(results[1]?.planExists, true);
     assert.equal(results[1]?.monthly, true);
-    assert.equal(results[1]?.actualAmount, 699900);
+    assert.equal(results[1]?.actualAmount, 199900);
     assert.match(results[1]?.description ?? "", /does not match/);
   });
 
@@ -142,15 +142,15 @@ describe("razorpay plan diagnostics", () => {
         planIdFor: () => {
           throw new Error("boom rzp_test_secretvalue");
         },
-        expectedAmountPaise: () => 299900,
-        fetchPlan: async () => monthlyPlan(299900),
+        expectedAmountPaise: () => 59900,
+        fetchPlan: async () => monthlyPlan(59900),
         timeoutMs: 1000,
       });
       await runPlanCheckSafely({
         mode: "test",
         credentialsConfigured: true,
         planIdFor: () => "plan_starter123",
-        expectedAmountPaise: () => 299900,
+        expectedAmountPaise: () => 59900,
         fetchPlan: () => new Promise(() => {}),
         timeoutMs: 20,
       });

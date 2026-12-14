@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import type { AnalyticsMetrics, AnalyticsRange, AnalyticsResult } from "@/lib/analytics/analytics";
 import { formatDuration, formatPercent, hasAnalyticsData } from "@/lib/analytics/format";
@@ -32,7 +33,13 @@ function formatDay(date: string) {
   });
 }
 
-export function AnalyticsDashboard({ initial }: { initial: AnalyticsResult }) {
+export function AnalyticsDashboard({
+  initial,
+  advanced,
+}: {
+  initial: AnalyticsResult;
+  advanced: boolean;
+}) {
   const [data, setData] = useState(initial);
   const [filter, setFilter] = useState<AnalyticsRange>(initial.range.type);
   const [startDate, setStartDate] = useState(initial.range.start);
@@ -59,6 +66,10 @@ export function AnalyticsDashboard({ initial }: { initial: AnalyticsResult }) {
   }
 
   function choose(next: AnalyticsRange) {
+    if (!advanced && next !== "today") {
+      setError("Advanced analytics is included with Growth.");
+      return;
+    }
     setFilter(next);
     setError(null);
     if (next !== "custom") void load({ range: next });
@@ -82,13 +93,19 @@ export function AnalyticsDashboard({ initial }: { initial: AnalyticsResult }) {
             type="button"
             className={`analytics-filter${filter === f.value ? " is-active" : ""}`}
             aria-pressed={filter === f.value}
-            disabled={loading}
+            disabled={loading || (!advanced && f.value !== "today")}
             onClick={() => choose(f.value)}
           >
             {f.label}
           </button>
         ))}
       </div>
+      {advanced ? null : (
+        <p className="analytics-upgrade">
+          Today is included with Starter.{" "}
+          <Link href="/dashboard/billing">Upgrade to Growth</Link> for 7-day, 30-day and custom ranges.
+        </p>
+      )}
 
       {filter === "custom" ? (
         <form className="analytics-custom" onSubmit={applyCustom}>

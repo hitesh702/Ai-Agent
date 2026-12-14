@@ -51,6 +51,15 @@ before(async () => {
     },
   });
   businessId = business.id;
+  await prisma.subscription.create({
+    data: {
+      businessId,
+      plan: "GROWTH",
+      status: "ACTIVE",
+      currentPeriodStart: new Date("2026-01-01T00:00:00.000Z"),
+      currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+    },
+  });
 
   const otherOwner = await prisma.user.create({
     data: {
@@ -66,6 +75,15 @@ before(async () => {
     },
   });
   otherBusinessId = otherBiz.id;
+  await prisma.subscription.create({
+    data: {
+      businessId: otherBusinessId,
+      plan: "GROWTH",
+      status: "ACTIVE",
+      currentPeriodStart: new Date("2026-01-01T00:00:00.000Z"),
+      currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+    },
+  });
 
   const agent = await prisma.agent.create({
     data: {

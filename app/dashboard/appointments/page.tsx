@@ -8,6 +8,8 @@ import {
   toAppointmentRow,
 } from "@/lib/appointments/booking";
 import { prisma } from "@/lib/db";
+import { planHasFeature } from "@/lib/billing/plans";
+import { getUsageForBusiness } from "@/lib/billing/usage";
 import { localDateInTimeZone } from "@/lib/followups/schedule";
 import { getCurrentWorkspace } from "@/lib/workspace";
 import "../../auth.css";
@@ -18,6 +20,8 @@ import "./appointments.css";
 export default async function AppointmentsPage() {
   const { business } = await getCurrentWorkspace();
   const timezone = business.timezone || "Asia/Kolkata";
+  const usage = await getUsageForBusiness(business.id);
+  const canBook = planHasFeature(usage.plan, "appointments");
 
   const [appointments, leads] = await Promise.all([
     listAppointments(business.id),
@@ -91,12 +95,19 @@ export default async function AppointmentsPage() {
 
       <section className="dash-panel">
         <h2>Book appointment</h2>
-        <AppointmentForm
-          leads={leads.map((l) => ({ id: l.id, name: `${l.name} (${l.phone})` }))}
-          types={APPOINTMENT_TYPES}
-          today={localDateInTimeZone(new Date(), timezone)}
-          timezone={timezone}
-        />
+        {canBook ? (
+          <AppointmentForm
+            leads={leads.map((l) => ({ id: l.id, name: `${l.name} (${l.phone})` }))}
+            types={APPOINTMENT_TYPES}
+            today={localDateInTimeZone(new Date(), timezone)}
+            timezone={timezone}
+          />
+        ) : (
+          <p>
+            Appointment booking is included with Growth. Existing appointments stay in the list.{" "}
+            <Link href="/dashboard/billing">Upgrade to Growth</Link>
+          </p>
+        )}
       </section>
     </>
   );

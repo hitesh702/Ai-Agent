@@ -329,6 +329,26 @@
   background: #dc2626;
 }
 
+.billing-features li.is-locked {
+  color: #6b7280;
+}
+
+.billing-locked {
+  margin-top: 20px;
+}
+
+.billing-locked ul {
+  margin: 12px 0 16px;
+  padding-left: 18px;
+}
+
+@media (max-width: 700px) {
+  .billing-plans,
+  .billing-usage-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 600px) {
   .billing-usage-grid .dash-stat {
     padding: 18px;

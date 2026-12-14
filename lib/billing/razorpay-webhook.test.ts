@@ -61,7 +61,7 @@ function eventBody(input: {
         entity: {
           id: `pay_${input.subscriptionId}`,
           status: input.paymentStatus ?? "captured",
-          amount: input.amount ?? 299900,
+          amount: input.amount ?? 59900,
           currency: "INR",
           order_id: `order_${input.subscriptionId}`,
           subscription_id: input.subscriptionId,
@@ -155,7 +155,7 @@ describe("Razorpay webhook", { concurrency: false }, () => {
       requestFor(raw, `evt-bad-${suffix}`, "ab".repeat(32)),
     );
     const modified = await handleRazorpayWebhook(
-      requestFor(raw.replace("299900", "100"), `evt-mod-${suffix}`, signature(raw)),
+      requestFor(raw.replace("59900", "100"), `evt-mod-${suffix}`, signature(raw)),
     );
     const keySecret = await handleRazorpayWebhook(
       requestFor(raw, `evt-key-${suffix}`, signature(raw, `key-${suffix}`)),
@@ -538,7 +538,7 @@ describe("Razorpay webhook", { concurrency: false }, () => {
       assert.equal(combined.includes(headerSignature), false);
       assert.equal(combined.includes(invalidSignature), false);
       assert.equal(combined.includes(paymentMarker), false);
-      assert.equal(combined.includes("299900"), false);
+      assert.equal(combined.includes("59900"), false);
       assert.equal(combined.includes(subscriptionId), false);
     } finally {
       console.info = original.info;

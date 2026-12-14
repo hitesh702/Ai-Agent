@@ -96,6 +96,7 @@ describe("billing", () => {
     for (const plan of plans) {
       assert.deepEqual(Object.keys(plan).sort(), [
         "features",
+        "includedAgents",
         "includedLeads",
         "includedMinutes",
         "monthlyPrice",
@@ -108,20 +109,22 @@ describe("billing", () => {
 
   it("2. Starter plan", () => {
     const starter = getPlan("STARTER");
-    assert.equal(starter.monthlyPrice, 2999);
-    assert.equal(starter.includedMinutes, 500);
+    assert.equal(starter.monthlyPrice, 599);
+    assert.equal(starter.includedMinutes, 50);
     assert.equal(starter.includedLeads, 100);
-    assert.ok(starter.features.includes("Call transcripts"));
-    assert.equal(formatPlanPrice(starter.monthlyPrice), "₹2,999");
+    assert.equal(starter.includedAgents, 1);
+    assert.ok(starter.features.includes("transcripts"));
+    assert.equal(formatPlanPrice(starter.monthlyPrice), "₹599");
   });
 
   it("3. Growth plan", () => {
     const growth = getPlan("GROWTH");
-    assert.equal(growth.monthlyPrice, 6999);
-    assert.equal(growth.includedMinutes, 1500);
+    assert.equal(growth.monthlyPrice, 1999);
+    assert.equal(growth.includedMinutes, 200);
     assert.equal(growth.includedLeads, 500);
-    assert.ok(growth.features.includes("AI summaries"));
-    assert.equal(formatPlanLimit(growth.includedMinutes), "1,500");
+    assert.equal(growth.includedAgents, 3);
+    assert.ok(growth.features.includes("summaries"));
+    assert.equal(formatPlanLimit(growth.includedMinutes), "200");
   });
 
   it("4. Business plan is custom", () => {
@@ -129,6 +132,7 @@ describe("billing", () => {
     assert.equal(business.monthlyPrice, null);
     assert.equal(business.includedMinutes, null);
     assert.equal(business.includedLeads, null);
+    assert.equal(business.includedAgents, null);
     assert.equal(formatPlanPrice(business.monthlyPrice), "Custom");
     assert.equal(formatPlanLimit(business.includedLeads), "Custom");
   });
@@ -238,7 +242,7 @@ describe("billing", () => {
     } catch {
       // frozen object: assignment throws in strict mode
     }
-    assert.equal(getPlan("STARTER").monthlyPrice, 2999);
+    assert.equal(getPlan("STARTER").monthlyPrice, 599);
     assert.ok(Object.isFrozen(BILLING_PLANS) && Object.isFrozen(BILLING_PLANS.GROWTH));
     assert.throws(() => (BILLING_PLANS.GROWTH.features as string[]).push("Free calls"));
 
@@ -255,8 +259,8 @@ describe("billing", () => {
     assert.equal(isWithinLimit(100, 100), false);
     assert.equal(isWithinLimit(95, 100, 6), false);
 
-    assert.equal(minutesRemaining({ minutesUsed: 499, includedMinutes: 500 }), true);
-    assert.equal(minutesRemaining({ minutesUsed: 500, includedMinutes: 500 }), false);
+    assert.equal(minutesRemaining({ minutesUsed: 49, includedMinutes: 50 }), true);
+    assert.equal(minutesRemaining({ minutesUsed: 50, includedMinutes: 50 }), false);
 
     assert.equal(leadCapacity({ leadsUsed: 90, includedLeads: 100 }, 10), true);
     assert.equal(leadCapacity({ leadsUsed: 90, includedLeads: 100 }, 11), false);
@@ -270,7 +274,7 @@ describe("billing", () => {
     const usage = await getUsageForBusiness(growth, NOW);
     assert.equal(usage.plan, "GROWTH");
     assert.equal(usage.hasActiveSubscription, true);
-    assert.equal(usage.includedMinutes, 1500);
+    assert.equal(usage.includedMinutes, 200);
     assert.equal(usage.includedLeads, 500);
 
     const cancelled = await createBusiness("cancelled");
@@ -346,7 +350,7 @@ describe("billing", () => {
     });
     const open = await getUsageForBusiness(renewed, NOW);
     assert.equal(open.plan, "STARTER");
-    assert.equal(open.includedMinutes, 500);
+    assert.equal(open.includedMinutes, 50);
     assert.equal(open.includedLeads, 100);
     await requireLeadCapacity(renewed, 100, NOW);
     await assert.rejects(requireLeadCapacity(renewed, 101, NOW), /no leads left/);

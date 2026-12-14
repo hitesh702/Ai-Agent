@@ -18,6 +18,8 @@ export async function GET() {
       includedMinutes: usage.includedMinutes,
       leadsUsed: usage.leadsUsed,
       includedLeads: usage.includedLeads,
+      agentsUsed: usage.agentsUsed,
+      includedAgents: usage.includedAgents,
       callsUsed: usage.callsUsed,
     });
   } catch (error) {

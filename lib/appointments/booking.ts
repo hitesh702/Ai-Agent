@@ -1,5 +1,6 @@
 import { AppointmentStatus, Prisma } from "@prisma/client";
 import { z } from "zod";
+import { requirePlanFeature } from "@/lib/billing/entitlements";
 import { prisma } from "@/lib/db";
 import {
   localDateInTimeZone,
@@ -369,6 +370,7 @@ export async function bookAppointment(
   rawInput: unknown,
   now = new Date(),
 ): Promise<BookingResult> {
+  await requirePlanFeature(businessId, "appointments");
   const parsed = bookAppointmentSchema.safeParse(rawInput);
   if (!parsed.success) {
     return failure("invalid_input", parsed.error.issues[0]?.message ?? "Invalid appointment details");

@@ -5,6 +5,7 @@ import {
   requireApiBusiness,
 } from "@/lib/api/http";
 import { agentCreateSchema } from "@/lib/api/schemas";
+import { reserveAgentSlot } from "@/lib/billing/capacity";
 import { prisma } from "@/lib/db";
 
 export async function GET() {
@@ -24,8 +25,10 @@ export async function POST(request: Request) {
   try {
     const { business } = await requireApiBusiness();
     const body = await parseJsonBody(request, agentCreateSchema);
-
-    const agent = await prisma.agent.create({
+    const hold = await reserveAgentSlot(business.id);
+    let agent;
+    try {
+      agent = await prisma.agent.create({
       data: {
         businessId: business.id,
         name: body.name,
@@ -36,6 +39,11 @@ export async function POST(request: Request) {
         active: body.active ?? true,
       },
     });
+    } catch (error) {
+      await hold.release(false);
+      throw error;
+    }
+    await hold.release(true);
 
     return jsonOk(agent, 201);
   } catch (error) {

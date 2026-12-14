@@ -22,8 +22,8 @@ async function verifyPlans() {
 
   try {
     const plans = [
-      { name: "STARTER", id: starterId, expected: 299900 },
-      { name: "GROWTH", id: growthId, expected: 699900 },
+      { name: "STARTER", id: starterId, expected: 59900 },
+      { name: "GROWTH", id: growthId, expected: 199900 },
     ];
 
     for (const plan of plans) {

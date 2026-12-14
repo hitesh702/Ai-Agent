@@ -1,89 +1,75 @@
 import Link from "next/link";
-import "./PricingSection.css"
-const PLANS = [
-  {
-    name: "STARTER",
+import {
+  featureLabel,
+  formatPlanLimit,
+  formatPlanPrice,
+  listPlans,
+} from "@/lib/billing/plans";
+import "./PricingSection.css";
+
+const COPY = {
+  STARTER: {
     title: "For small teams",
-    description:
-      "Start automating your first customer conversations.",
+    description: "Start automating your first customer conversations.",
     button: "Get Started",
-    featured: false,
+    href: "/register",
   },
-  {
-    name: "GROWTH",
+  GROWTH: {
     title: "For growing businesses",
-    description:
-      "More conversations, leads and follow-up workflows.",
+    description: "More conversations, leads and follow-up workflows.",
     button: "Get Started",
-    featured: true,
+    href: "/register",
   },
-  {
-    name: "BUSINESS",
-    title: "For higher call volume",
-    description:
-      "Custom workflows and higher usage for established businesses.",
-    button: "Talk to Us",
-    featured: false,
+  BUSINESS: {
+    title: "For a custom rollout",
+    description: "Custom pricing and usage. Contact sales. No automatic checkout.",
+    button: "Contact Sales",
+    href: "/contact",
   },
-];
+} as const;
 
 export default function PricingSection() {
   return (
-    <section
-      className="pricing"
-      id="pricing"
-    >
+    <section className="pricing" id="pricing">
       <div className="section-shell">
         <div className="section-heading">
-          <p className="section-eyebrow">
-            SIMPLE PLANS
-          </p>
-
-          <h2>
-            Start small. Scale your conversations.
-          </h2>
-
-          <p>
-            Final pricing will be based on actual voice,
-            telephony, AI and infrastructure costs.
-          </p>
+          <p className="section-eyebrow">SIMPLE PLANS</p>
+          <h2>Start small. Scale your conversations.</h2>
+          <p>Monthly prices in INR. Business is quoted separately and is not charged at checkout.</p>
         </div>
 
         <div className="pricing-grid">
-          {PLANS.map((plan) => (
-            <article
-              className={`pricing-card ${
-                plan.featured
-                  ? "pricing-featured"
-                  : ""
-              }`}
-              key={plan.name}
-            >
-              {plan.featured && (
-                <span className="pricing-badge">
-                  GROWING TEAMS
-                </span>
-              )}
-
-              <p className="pricing-label">
-                {plan.name}
-              </p>
-
-              <h3>
-                {plan.title}
-              </h3>
-
-              <p>
-                {plan.description}
-              </p>
-
-             <Link
-              href={plan.name === "BUSINESS" ? "/contact" : "/register"}
-           className="pricing-button">
-  {plan.button}
-</Link>
-            </article>
-          ))}
+          {listPlans().map((plan) => {
+            const copy = COPY[plan.plan];
+            return (
+              <article
+                className={`pricing-card${plan.plan === "GROWTH" ? " pricing-featured" : ""}`}
+                key={plan.plan}
+              >
+                {plan.plan === "GROWTH" ? <span className="pricing-badge">GROWING TEAMS</span> : null}
+                <p className="pricing-label">{plan.plan}</p>
+                <h3>{copy.title}</h3>
+                <p className="pricing-price">
+                  {formatPlanPrice(plan.monthlyPrice)}
+                  {plan.monthlyPrice !== null ? <small>/month</small> : null}
+                </p>
+                <p>{copy.description}</p>
+                <ul className="pricing-limits">
+                  <li>{formatPlanLimit(plan.includedMinutes)} calling minutes</li>
+                  <li>{formatPlanLimit(plan.includedLeads)} leads</li>
+                  <li>{formatPlanLimit(plan.includedAgents)} AI agents</li>
+                </ul>
+                <ul className="pricing-features">
+                  {plan.features.map((feature) => (
+                    <li key={feature}>{featureLabel(feature)}</li>
+                  ))}
+                </ul>
+                <Link href={copy.href} className="pricing-button">
+                  {copy.button}
+                </Link>
+              </article>
+            );
+          })}
         </div>
       </div>
     </section>

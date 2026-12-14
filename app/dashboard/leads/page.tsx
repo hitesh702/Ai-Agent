@@ -2,10 +2,13 @@ import { LeadManagement } from "@/component/leads/LeadManagement";
 import { mapApiLeadToRecord, type ApiLead } from "@/component/leads/mappers";
 import { prisma } from "@/lib/db";
 import { isTelephonyConfigured } from "@/lib/telephony";
+import { planHasFeature } from "@/lib/billing/plans";
+import { getUsageForBusiness } from "@/lib/billing/usage";
 import { getCurrentWorkspace } from "@/lib/workspace";
 
 export default async function LeadsPage() {
   const { business } = await getCurrentWorkspace();
+  const usage = await getUsageForBusiness(business.id);
 
   const [leads, agents] = await Promise.all([
     prisma.lead.findMany({
@@ -56,6 +59,7 @@ export default async function LeadsPage() {
       initialLeads={initialLeads}
       agents={agents}
       telephonyConfigured={isTelephonyConfigured()}
+      csvImportEnabled={planHasFeature(usage.plan, "csv_import")}
     />
   );
 }

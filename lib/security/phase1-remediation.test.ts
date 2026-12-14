@@ -258,7 +258,7 @@ describe("Razorpay webhook", () => {
       expectedPlanId: "plan_expected",
       paymentSubscriptionId: "sub_123",
       expectedSubscriptionId: "sub_123",
-      expectedAmountPaise: 299900,
+      expectedAmountPaise: 59900,
       notedBusinessId: "biz_123",
       localBusinessId: "biz_123",
     };
@@ -266,7 +266,7 @@ describe("Razorpay webhook", () => {
       ...captured,
       subscriptionStatus: "active",
       paymentStatus: "captured",
-      amountPaise: 299900,
+      amountPaise: 59900,
     });
     assert.equal(accepted.ok, true);
 
@@ -275,7 +275,7 @@ describe("Razorpay webhook", () => {
       event: "payment.authorized",
       subscriptionStatus: "authenticated",
       paymentStatus: "authorized",
-      amountPaise: 299900,
+      amountPaise: 59900,
     });
     assert.equal(authorized.ok, false);
 
@@ -292,7 +292,7 @@ describe("Razorpay webhook", () => {
       subscriptionStatus: "created",
       paymentStatus: "created",
       paymentSubscriptionId: null,
-      amountPaise: 299900,
+      amountPaise: 59900,
     });
     assert.equal(createdOnly.ok, false);
   });

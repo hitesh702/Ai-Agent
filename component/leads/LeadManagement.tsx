@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   clearFollowUp,
@@ -60,12 +61,14 @@ type Props = {
   initialLeads: LeadRecord[];
   agents: AgentOption[];
   telephonyConfigured: boolean;
+  csvImportEnabled?: boolean;
 };
 
 export function LeadManagement({
   initialLeads,
   agents,
   telephonyConfigured,
+  csvImportEnabled = true,
 }: Props) {
   const router = useRouter();
   const [leads, setLeads] = useState<LeadRecord[]>(initialLeads);
@@ -341,13 +344,19 @@ export function LeadManagement({
           <p>Manage leads, calls, follow-ups, and customer activity</p>
         </div>
         <div className="lm-header__actions">
-          <button
-            type="button"
-            className="lm-btn lm-btn--ghost"
-            onClick={() => setImportOpen(true)}
-          >
-            Import CSV
-          </button>
+          {csvImportEnabled ? (
+            <button
+              type="button"
+              className="lm-btn lm-btn--ghost"
+              onClick={() => setImportOpen(true)}
+            >
+              Import CSV
+            </button>
+          ) : (
+            <Link href="/dashboard/billing" className="lm-btn lm-btn--ghost">
+              Upgrade for CSV import
+            </Link>
+          )}
           <button type="button" className="lm-btn lm-btn--primary" onClick={openCreate}>
             + Add Lead
           </button>

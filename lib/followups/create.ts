@@ -1,6 +1,7 @@
 import { FollowUpStatus, LeadStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { ApiError } from "@/lib/api/http";
+import { requirePlanFeature } from "@/lib/billing/entitlements";
 
 const ACTIVE_FOLLOW_UP: FollowUpStatus[] = [
   FollowUpStatus.PENDING,
@@ -24,6 +25,7 @@ export async function createFollowUpJob(
   if (Number.isNaN(input.scheduledAt.getTime())) {
     throw new Error("Invalid follow-up scheduledAt");
   }
+  await requirePlanFeature(input.businessId, "followups");
 
   const lead = await tx.lead.findFirst({
     where: { id: input.leadId, businessId: input.businessId },

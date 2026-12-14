@@ -2,6 +2,7 @@
 
 import { AppointmentStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
+import { ApiError } from "@/lib/api/http";
 import { requireOwnedBusiness } from "@/lib/workspace";
 import {
   bookAppointment,
@@ -25,13 +26,19 @@ export async function createAppointmentAction(
     return { error: "Only book after the customer has agreed to this time." };
   }
 
-  const result = await bookAppointment(business.id, {
+  let result;
+  try {
+    result = await bookAppointment(business.id, {
     leadId: formData.get("leadId"),
     date: formData.get("date"),
     time: formData.get("time"),
     appointmentType: formData.get("type"),
     notes: formData.get("notes") || undefined,
   });
+  } catch (error) {
+    if (error instanceof ApiError) return { error: error.message };
+    throw error;
+  }
 
   if (!result.ok) {
     return { error: result.message, alternatives: result.alternatives };
