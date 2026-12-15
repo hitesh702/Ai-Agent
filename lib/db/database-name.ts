@@ -11,6 +11,11 @@
 /** Fresh production database. Not the damaged `callai` database. */
 export const PRODUCTION_DATABASE_NAME = "smartcall_production";
 
+/** Parses a MongoDB database path without opening a connection. */
+export function databaseNameFromUri(uri: string): string {
+  return decodeURIComponent(new URL(uri).pathname.replace(/^\//, "").split("/")[0] ?? "");
+}
+
 const BLOCKED_EXACT = new Set([
   "callai",
   "callai_test",

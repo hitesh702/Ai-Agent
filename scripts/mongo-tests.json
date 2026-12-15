@@ -1,0 +1,21 @@
+[
+  "lib/ai/summarize-call.test.ts",
+  "lib/analytics/analytics.test.ts",
+  "lib/appointments/booking.test.ts",
+  "lib/billing/billing.test.ts",
+  "lib/billing/capacity-race.test.ts",
+  "lib/billing/checkout-race.test.ts",
+  "lib/billing/razorpay-webhook.test.ts",
+  "lib/campaigns/queue.test.ts",
+  "lib/dashboard/metrics.test.ts",
+  "lib/email/smtp-config.test.ts",
+  "lib/followups/engine.test.ts",
+  "lib/leads/csv-import-service.test.ts",
+  "lib/security/phase1-remediation.test.ts",
+  "lib/security/session-store.integration.test.ts",
+  "lib/security/tenant-security.test.ts",
+  "lib/voice-test/voice-records.integration.test.ts",
+  "tests/isolated/stage2-billing.test.ts",
+  "tests/security/app-security.test.ts",
+  "tests/security/tenant-isolation.test.ts"
+]

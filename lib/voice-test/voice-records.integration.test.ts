@@ -1,9 +1,11 @@
+import "@/lib/testing/require-launcher";
 /**
  * Browser voice session rows are stored in MongoDB.
- * Run with npm run test:integration and TEST_MONGODB_URI.
+ * Run with npm run test:integration.
  */
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
+import { verifyConnection } from "@/lib/testing/isolated-mongo";
 import mongoose from "mongoose";
 import { ApiError } from "@/lib/api/errors";
 import { completeBrowserVoiceTest, createBrowserVoiceTest } from "@/lib/voice-test/sessions";
@@ -13,6 +15,7 @@ describe("browser voice records", () => {
 
   after(async () => {
     if (mongoose.connection.readyState !== 0) {
+      await verifyConnection(mongoose.connection);
       await mongoose.connection.collection("browser_voice_tests").deleteMany({ businessId });
       await mongoose.disconnect();
     }
@@ -26,6 +29,7 @@ describe("browser voice records", () => {
       agentName: "Admissions",
       language: "HINGLISH",
     });
+    await verifyConnection(mongoose.connection);
     await mongoose.model("BrowserVoiceTest").syncIndexes();
     await assert.rejects(
       () =>

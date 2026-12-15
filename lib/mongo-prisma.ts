@@ -235,6 +235,7 @@ function toPlain(model: ModelName, doc: Plain | null | undefined): Plain | null 
   void _mongooseVersion;
   void _ignored;
   if (model === "rateLimit") return { ...rest, key: _id };
+  if (model === "appointment") return { ...rest, slotKey: rest.slotKey ?? null, id: _id };
   return { ...rest, id: _id };
 }
 
@@ -602,9 +603,14 @@ async function requireRow(row: Plain | null, model: ModelName) {
 function writeData(model: ModelName, data: Plain) {
   const set: Plain = {};
   const inc: Record<string, number> = {};
+  const unset: Record<string, ""> = {};
   for (const [key, value] of Object.entries(data)) {
     if (value === undefined) continue;
     const field = mongoField(model, key);
+    if (model === "appointment" && field === "slotKey" && (value === null || isNullSentinel(value))) {
+      unset[field] = "";
+      continue;
+    }
     if (isNullSentinel(value)) {
       set[field] = null;
       continue;
@@ -624,13 +630,14 @@ function writeData(model: ModelName, data: Plain) {
     }
     set[field] = value;
   }
-  return { set, inc };
+  return { set, inc, unset };
 }
 
 function mongoUpdate(written: ReturnType<typeof writeData>) {
   const update: Plain = {};
   if (Object.keys(written.set).length) update.$set = written.set;
   if (Object.keys(written.inc).length) update.$inc = written.inc;
+  if (Object.keys(written.unset).length) update.$unset = written.unset;
   return update;
 }
 

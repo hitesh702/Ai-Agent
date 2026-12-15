@@ -1,11 +1,5 @@
-/**
- * Billing integration tests against an isolated MongoDB.
- *
- * Required: TEST_MONGODB_URI pointing at a database whose name is not callai.
- * This file is not part of `npm test`. Example:
- * TEST_MONGODB_URI="mongodb://127.0.0.1:27991/callai_stage2_test" \
- *   npx tsx --test tests/isolated/stage2-billing.test.ts
- */
+import "@/lib/testing/require-launcher";
+// Run with npm run test:integration. The launcher disposes of the data directory.
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { assertIsolatedTestDatabase } from "../../lib/testing/isolated-mongo";
@@ -127,14 +121,7 @@ describe("isolated stage 2 billing", () => {
   before(loadRuntime);
 
   after(async () => {
-    if (!runtime.mongoose || runtime.mongoose.connection.readyState !== 1) return;
-    const connected = runtime.mongoose.connection.name ?? "";
-    if (connected.toLowerCase() === "callai" || connected !== expectedDatabase) {
-      await runtime.mongoose.disconnect();
-      return;
-    }
-    await runtime.mongoose.connection.dropDatabase();
-    await runtime.prisma.$disconnect();
+    await runtime.mongoose?.disconnect();
   });
 
   it("bills two short calls once, ignores a repeated webhook, and keeps one ledger row", async () => {
@@ -224,7 +211,7 @@ describe("isolated stage 2 billing", () => {
         agentId: first.agentId,
         leadId: first.leadId,
         status: runtime.CallStatus.ENDED,
-        duration: 499 * 60,
+        duration: 49 * 60,
         createdAt: new Date(),
       },
     });
@@ -253,7 +240,7 @@ describe("isolated stage 2 billing", () => {
     assert.equal(denied.reason instanceof runtime.ApiError && denied.reason.status, 402);
     assert.equal(started, 1);
     const usage = await runtime.getUsageForBusiness(businessId);
-    assert.equal(usage.minutesUsed, runtime.periodMinutesFromDurations([499 * 60]));
-    assert.equal(usage.minutesUsed, 499);
+    assert.equal(usage.minutesUsed, runtime.periodMinutesFromDurations([49 * 60]));
+    assert.equal(usage.minutesUsed, 49);
   });
 });

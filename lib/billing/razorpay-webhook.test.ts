@@ -1,6 +1,7 @@
+import "@/lib/testing/require-launcher";
 /**
  * Razorpay webhook tests with synthetic rows. No live payment is created.
- * Run: npx tsx --test lib/billing/razorpay-webhook.test.ts
+ * Run with npm run test:integration
  */
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";

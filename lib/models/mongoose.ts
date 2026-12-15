@@ -206,7 +206,8 @@ const appointmentSchema = documentSchema(
     type: { type: String, default: null },
     status: { type: String, default: "SCHEDULED" },
     notes: { type: String, default: null },
-    slotKey: { type: String, default: null, unique: true, sparse: true },
+    // Omit inactive slots so the sparse unique index only reserves active bookings.
+    slotKey: { type: String, unique: true, sparse: true },
   },
   { collection: "appointments", timestamps: true },
 );

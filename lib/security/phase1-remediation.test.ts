@@ -1,3 +1,4 @@
+import "@/lib/testing/require-launcher";
 /**
  * Regression tests for the phase 1 security fixes.
  * Uses synthetic rows only. No customer data.

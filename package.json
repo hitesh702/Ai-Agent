@@ -4,12 +4,12 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test lib/billing/minutes.test.ts lib/billing/event-effect.test.ts lib/billing/razorpay-activation.test.ts lib/billing/razorpay/billing-period.test.ts lib/billing/razorpay-subscription.test.ts lib/billing/razorpay/checkout-diagnostics.test.ts lib/billing/razorpay/subscription-search.test.ts lib/billing/razorpay/plan-diagnostics.test.ts lib/billing/entitlements.test.ts lib/email/templates.test.ts lib/email/delivery.test.ts lib/calling/gate.test.ts lib/telephony/vapi-start.test.ts lib/telephony/vapi-payload.test.ts lib/telephony/vapi-signature.test.ts lib/voice-test/voice-test.test.ts lib/leads/csv-import.test.ts lib/followups/schedule.test.ts lib/campaigns/rules.test.ts lib/security/app-security.test.ts lib/testing/isolated-mongo.test.ts lib/db/database-name.test.ts lib/logging/health.test.ts lib/api/cron-secret.test.ts",
-    "test:integration": "tsx --test lib/ai/summarize-call.test.ts lib/analytics/analytics.test.ts lib/appointments/booking.test.ts lib/billing/billing.test.ts lib/billing/capacity-race.test.ts lib/billing/checkout-race.test.ts lib/billing/razorpay-webhook.test.ts lib/campaigns/queue.test.ts lib/dashboard/metrics.test.ts lib/email/smtp-config.test.ts lib/followups/engine.test.ts lib/leads/csv-import-service.test.ts lib/security/phase1-remediation.test.ts lib/security/session-store.integration.test.ts lib/security/tenant-security.test.ts lib/voice-test/voice-records.integration.test.ts tests/isolated/stage2-billing.test.ts tests/security/app-security.test.ts tests/security/tenant-isolation.test.ts",
-    "test:security": "tsx --test tests/security/*.test.ts",
+    "test": "node scripts/test-sandbox.mjs unit lib/billing/minutes.test.ts lib/billing/event-effect.test.ts lib/billing/razorpay-activation.test.ts lib/billing/razorpay/billing-period.test.ts lib/billing/razorpay-subscription.test.ts lib/billing/razorpay/checkout-diagnostics.test.ts lib/billing/razorpay/subscription-search.test.ts lib/billing/razorpay/plan-diagnostics.test.ts lib/billing/entitlements.test.ts lib/email/templates.test.ts lib/email/delivery.test.ts lib/calling/gate.test.ts lib/telephony/vapi-start.test.ts lib/telephony/vapi-payload.test.ts lib/telephony/vapi-signature.test.ts lib/voice-test/voice-test.test.ts lib/leads/csv-import.test.ts lib/followups/schedule.test.ts lib/campaigns/rules.test.ts lib/security/app-security.test.ts lib/testing/isolated-mongo.test.ts lib/db/database-name.test.ts lib/logging/health.test.ts lib/api/cron-secret.test.ts",
+    "test:integration": "node scripts/test-sandbox.mjs integration",
+    "test:security": "node scripts/test-sandbox.mjs security",
     "db:migrate": "prisma migrate dev",
     "db:generate": "prisma generate",
     "db:studio": "prisma studio"

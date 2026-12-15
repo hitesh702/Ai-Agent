@@ -1,3 +1,4 @@
+import "@/lib/testing/require-launcher";
 /**
  * Tenant isolation tests over real HTTP (auth cookies, API routes, pages, webhooks).
  *
@@ -5,11 +6,8 @@
  * Every cross-tenant attempt must fail with the normal 401/404 responses and
  * must never show, change or delete Business B's data.
  *
- * Needs the app running:   npm run dev
- * Then run:                npm run test:security
- * Other server:            TEST_BASE_URL=http://localhost:3001 npm run test:security
+ * Run with npm run test:security against the launcher-owned HTTP server.
  */
-import "dotenv/config";
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { CallStatus, SubscriptionStatus } from "@prisma/client";
@@ -17,7 +15,8 @@ import { SignJWT } from "jose";
 import { prisma } from "../../lib/db";
 import { CALL_WEBHOOK_TOKEN_HEADER, callWebhookToken } from "../../lib/telephony/webhook-auth";
 
-const BASE = (process.env.TEST_BASE_URL || "http://localhost:3000").replace(/\/$/, "");
+const BASE = process.env.TEST_BASE_URL;
+if (!BASE) throw new Error("Missing isolated HTTP server");
 const run = Date.now();
 const PASSWORD = "Passw0rd!234";
 /** The dev server compiles a route on its first request, which can take a while. */
@@ -216,7 +215,7 @@ describe("tenant isolation over HTTP", () => {
     try {
       await fetch(`${BASE}/login`, { redirect: "manual" });
     } catch {
-      throw new Error(`The app is not reachable at ${BASE}. Start it with "npm run dev" first.`);
+      throw new Error(`The app is not reachable at ${BASE}.`);
     }
     A = await seed("A");
     B = await seed("B");
@@ -401,7 +400,7 @@ describe("tenant isolation over HTTP", () => {
 
   it("a valid session pointing at another user's business is refused", async () => {
     const secret = process.env.AUTH_SECRET;
-    assert.ok(secret, "AUTH_SECRET must be in .env to run this check");
+    assert.ok(secret, "The launcher must set AUTH_SECRET to run this check");
     const forged = await new SignJWT({ userId: A.userId, email: "x", name: "x", businessId: B.businessId })
       .setProtectedHeader({ alg: "HS256" })
       .setExpirationTime("1h")

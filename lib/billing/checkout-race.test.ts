@@ -1,8 +1,8 @@
+import "@/lib/testing/require-launcher";
 /**
  * Checkout lock tests. The Razorpay API is fake. The lock is the real database.
- * Run: npx tsx --test lib/billing/checkout-race.test.ts
+ * Run with npm run test:integration
  */
-import "dotenv/config";
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { SubscriptionStatus } from "@prisma/client";
@@ -60,6 +60,9 @@ describe("checkout lock", () => {
   let first = "";
 
   before(async () => {
+    // Synthetic IDs for this worker's fake gateway. No account or API keys.
+    process.env.RAZORPAY_STARTER_PLAN_ID = "plan_testStarter";
+    process.env.RAZORPAY_GROWTH_PLAN_ID = "plan_testGrowth";
     first = await business("one");
   });
 

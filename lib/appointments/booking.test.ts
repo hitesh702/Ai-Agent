@@ -1,6 +1,7 @@
+import "@/lib/testing/require-launcher";
 /**
  * Appointment booking tests. AI and telephony are mocked — no real provider calls.
- * Run: npx tsx --test lib/appointments/booking.test.ts
+ * Run with npm run test:integration
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";

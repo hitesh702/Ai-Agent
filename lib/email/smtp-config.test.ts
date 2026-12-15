@@ -1,6 +1,7 @@
+import "@/lib/testing/require-launcher";
 /**
  * SMTP configuration used by Nodemailer. No message is sent to a real server.
- * Run: npx tsx --test lib/email/smtp-config.test.ts
+ * Run with npm run test:integration
  */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";

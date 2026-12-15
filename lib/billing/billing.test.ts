@@ -1,6 +1,7 @@
+import "@/lib/testing/require-launcher";
 /**
  * Billing tests (plans, usage, limits, costs) against real database rows.
- * Run: npx tsx --test lib/billing/billing.test.ts
+ * Run with npm run test:integration
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -206,7 +207,7 @@ describe("billing", () => {
     assert.equal(tiny.totalCost, 0.5, "no floating point leftovers like 0.5000000001");
 
     assert.equal(sumCallCosts([cost, tiny]).totalCost, 3.37);
-    assert.equal(estimatePlanMargin(getPlan("STARTER"), 7), -501, "a plan can lose money");
+    assert.equal(estimatePlanMargin(getPlan("STARTER"), 7), 249, "uses the configured Starter price and minute limit");
     assert.equal(estimatePlanMargin(getPlan("BUSINESS"), 7), null);
 
     for (const bad of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {

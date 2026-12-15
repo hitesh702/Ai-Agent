@@ -1,5 +1,6 @@
+import "@/lib/testing/require-launcher";
 /**
- * Campaign queue tests against the local SQLite DB with a fake call starter.
+ * Campaign queue tests against the disposable MongoDB with a fake call starter.
  * Telephony env is blanked so no real call can ever be placed.
  */
 import assert from "node:assert/strict";
@@ -39,7 +40,7 @@ const config = {
 
 function callingDaysExceptToday() {
   const todayIst = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Kolkata", weekday: "short" })
-    .format(QUEUE_NOW);
+    .format(new Date());
   const today = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(todayIst) + 1;
   return [1, 2, 3, 4, 5, 6, 7].filter((d) => d !== today).join(",");
 }
@@ -288,7 +289,11 @@ describe("campaign queue", () => {
     await run(c.id);
     await prisma.campaign.update({
       where: { id: c.id },
-      data: { callingDays: callingDaysExceptToday() },
+      data: { callingDays: (() => {
+        const weekday = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Kolkata", weekday: "short" }).format(QUEUE_NOW);
+        const today = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(weekday) + 1;
+        return [1, 2, 3, 4, 5, 6, 7].filter((day) => day !== today).join(",");
+      })() },
     });
     const closed = await tick(c.id);
     assert.equal(closed.state, "outside_schedule");
@@ -461,7 +466,7 @@ describe("campaign queue", () => {
     const call = await prisma.call.findFirstOrThrow({ where: { businessId: st.businessId } });
     await prisma.call.update({
       where: { id: call.id },
-      data: { createdAt: new Date(Date.now() - 20 * 60 * 1000) },
+      data: { createdAt: new Date(QUEUE_NOW.getTime() - 20 * 60 * 1000) },
     });
 
     const res = await tick(c.id);
@@ -471,7 +476,10 @@ describe("campaign queue", () => {
     const cl = await prisma.campaignLead.findFirstOrThrow({ where: { campaignId: c.id } });
     assert.equal(cl.status, "PENDING");
     assert.equal(cl.lastOutcome, "FAILED");
-    assert.ok(cl.nextAttemptAt && cl.nextAttemptAt > new Date());
+    assert.equal(
+      cl.nextAttemptAt?.toISOString(),
+      new Date(QUEUE_NOW.getTime() + config.failedRetryMinutes * 60_000).toISOString(),
+    );
   });
 
   it("records opt-out and refusal from the webhook and never re-queues them", async () => {

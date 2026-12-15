@@ -1,8 +1,8 @@
+import "@/lib/testing/require-launcher";
 /**
  * Concurrent lead and minute reservations against the real database.
- * Run: npx tsx --test lib/billing/capacity-race.test.ts
+ * Run with npm run test:integration
  */
-import "dotenv/config";
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 import { CallStatus, SubscriptionStatus } from "@prisma/client";
@@ -164,7 +164,7 @@ describe("capacity reservations", () => {
         agentId: first.agentId,
         leadId: first.leadId,
         status: CallStatus.ENDED,
-        duration: 499 * 60,
+        duration: 49 * 60,
         createdAt: new Date(),
       },
     });
@@ -200,7 +200,7 @@ describe("capacity reservations", () => {
         agentId: seat.agentId,
         leadId: seat.leadId,
         status: CallStatus.ENDED,
-        duration: 499 * 60,
+        duration: 49 * 60,
       },
     });
     const failing = provider(async () => {
@@ -248,7 +248,7 @@ describe("capacity reservations", () => {
         agentId: first.agentId,
         leadId: first.leadId,
         status: CallStatus.ENDED,
-        duration: 499 * 60,
+        duration: 49 * 60,
       },
     });
     await startOutboundCallForBusiness(
@@ -281,7 +281,7 @@ describe("capacity reservations", () => {
         agentId: fullSeat.agentId,
         leadId: fullSeat.leadId,
         status: CallStatus.ENDED,
-        duration: 500 * 60,
+        duration: 50 * 60,
       },
     });
     await assert.rejects(

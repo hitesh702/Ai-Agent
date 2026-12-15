@@ -1,11 +1,12 @@
+import "@/lib/testing/require-launcher";
 /**
  * Multi-tenant security tests for server-side building blocks (real database rows).
  * HTTP-level tests live in tests/security/tenant-isolation.test.ts (npm run test:security).
- * Run: npx tsx --test lib/security/tenant-security.test.ts
+ * Run with npm run test:integration
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { CallStatus, FollowUpStatus, Prisma } from "@prisma/client";
+import { CallStatus, FollowUpStatus, Prisma, SubscriptionStatus } from "@prisma/client";
 import { ApiError } from "../api/errors";
 import { handleApiError, hasValidCronSecret } from "../api/http";
 import { findTenantForSession } from "../auth/tenant";
@@ -29,7 +30,20 @@ async function seedTenant(name: string): Promise<Seed> {
   });
   const agent = await prisma.agent.create({ data: { businessId: business.id, name: `${name} agent` } });
   const lead = await prisma.lead.create({
-    data: { businessId: business.id, name: `${name} lead`, phone: `98${Date.now()}`.slice(0, 12) },
+    data: {
+      businessId: business.id,
+      name: `${name} lead`,
+      phone: `98${Date.now()}`.slice(0, 12),
+      consentStatus: "GRANTED",
+      consentAt: new Date("2026-01-01T00:00:00.000Z"),
+      consentVersion: "v1",
+    },
+  });
+  const currentPeriodStart = new Date(Date.now() - 60 * 60 * 1000);
+  const currentPeriodEnd = new Date(currentPeriodStart);
+  currentPeriodEnd.setUTCMonth(currentPeriodEnd.getUTCMonth() + 1);
+  await prisma.subscription.create({
+    data: { businessId: business.id, plan: "GROWTH", status: SubscriptionStatus.ACTIVE, currentPeriodStart, currentPeriodEnd },
   });
   const providerCallId = `vapi-${name}-${suffix}`;
   const call = await prisma.call.create({

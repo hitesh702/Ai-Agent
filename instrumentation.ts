@@ -3,8 +3,7 @@
  * Next.js loads this file once when a server starts. The production build
  * phase is skipped so compiling does not require live secrets.
  */
-import { databaseNameFromUri } from "@/lib/testing/isolated-mongo";
-import { productionStartupDatabaseError } from "@/lib/db/database-name";
+import { databaseNameFromUri, productionStartupDatabaseError } from "@/lib/db/database-name";
 
 function requireSecret(name: string, minLength: number) {
   const value = process.env[name]?.trim() ?? "";

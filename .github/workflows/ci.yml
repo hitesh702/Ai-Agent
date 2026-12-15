@@ -15,6 +15,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - run: npx next typegen
       - run: NODE_OPTIONS='--max-old-space-size=2048' npx tsc --noEmit --pretty false --incremental false
       - run: npm test
       - name: Production build
