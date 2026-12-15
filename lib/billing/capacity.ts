@@ -1,9 +1,14 @@
-import type { ClientSession } from "mongodb";
-import mongoose, { Schema } from "mongoose";
+import mongoose, { Schema, type ClientSession } from "mongoose";
 import { ApiError } from "@/lib/api/http";
+import { prisma, type DatabaseClient } from "@/lib/db";
+import { MongoPrisma } from "@/lib/mongo-prisma";
 import { createId } from "@/lib/models/ids";
 import { connectMongoDB } from "@/lib/mongodb";
 import { getUsageForBusiness } from "@/lib/billing/usage";
+
+function databaseFor(session?: ClientSession | null): DatabaseClient {
+  return session ? (new MongoPrisma(session) as unknown as DatabaseClient) : prisma;
+}
 
 const LEAD_HOLD_MS = 2 * 60 * 1000;
 const CALL_HOLD_MS = 2 * 60 * 60 * 1000;
@@ -45,7 +50,7 @@ const UsageHoldModel =
 
 let indexesReady: Promise<void> | null = null;
 
-function ensureIndexes() {
+export function ensureUsageHoldIndexes() {
   if (!indexesReady) {
     indexesReady = connectMongoDB().then(() => UsageHoldModel.createIndexes());
   }
@@ -121,7 +126,9 @@ async function claim(input: {
   ttlMs: number;
   session?: ClientSession | null;
 }) {
-  await ensureIndexes();
+  // Index builds take a collection lock. Doing that inside an open transaction
+  // deadlocks the attempt until the server aborts it and the driver retries.
+  if (!input.session?.inTransaction()) await ensureUsageHoldIndexes();
   const holdId = createId();
   const now = new Date();
   const key = `${input.kind}:${input.businessId}:${input.periodStart.toISOString()}`;
@@ -207,7 +214,7 @@ export async function reserveLeadSlots(
   if (!Number.isInteger(adding) || adding < 1) {
     throw new ApiError(400, "Number of new leads must be a whole number of 1 or more");
   }
-  const usage = await getUsageForBusiness(businessId);
+  const usage = await getUsageForBusiness(businessId, new Date(), databaseFor(session));
   if (!usage.hasActiveSubscription) {
     throw new ApiError(402, "Subscribe to a plan before adding leads.");
   }
@@ -332,7 +339,7 @@ export async function reserveCallMinute(
 
 /** Minutes or leads currently held for this business. Expired holds are ignored. */
 export async function activeHoldAmount(businessId: string, kind: "leads" | "minutes") {
-  await ensureIndexes();
+  await ensureUsageHoldIndexes();
   const now = new Date();
   const docs = await UsageHoldModel.find({ businessId, kind }).lean();
   let total = 0;
@@ -349,7 +356,7 @@ export async function activeHoldAmount(businessId: string, kind: "leads" | "minu
  * A repeated webhook finds no hold and does not add the duration again.
  */
 export async function settleCallMinute(businessId: string, callId: string) {
-  await ensureIndexes();
+  await ensureUsageHoldIndexes();
   const usage = await getUsageForBusiness(businessId);
   if (usage.includedMinutes === null) return;
   const now = new Date();

@@ -9,7 +9,7 @@
  */
 import { Prisma, SubscriptionStatus, type Subscription } from "@prisma/client";
 import { ApiError, requireApiBusiness } from "@/lib/api/http";
-import { prisma } from "@/lib/db";
+import { prisma, type DatabaseClient } from "@/lib/db";
 import { localDateInTimeZone, zonedDateTimeToUtc } from "@/lib/followups/schedule";
 import { periodMinutesFromSeconds } from "./minutes";
 import { getPlan, normalizePlanName, type PlanName } from "./plans";
@@ -28,8 +28,7 @@ export type BusinessUsage = {
   agentsUsed: number;
   includedAgents: number | null;
   callsUsed: number;
-subscription: SafeSubscription | null; // Add this
-
+  subscription: SafeSubscription | null;
 };
 
 /** Safe subscription details for the browser (no payment-provider IDs). */
@@ -111,8 +110,9 @@ function toSafeSubscription(subscription: Subscription, now: Date): SafeSubscrip
 export async function getSubscriptionForBusiness(
   businessId: string,
   now = new Date(),
+  db: DatabaseClient = prisma,
 ): Promise<SafeSubscription | null> {
-  const subscription = await prisma.subscription.findFirst({
+  const subscription = await db.subscription.findFirst({
     where: { businessId },
     orderBy: { createdAt: "desc" },
   });
@@ -130,7 +130,6 @@ export async function requireLeadCapacity(businessId: string, adding = 1, now = 
   }
 }
 
-/** Paid plan that applies right now, or null when the business has not subscribed. */
 /**
  * Paid features apply only while the subscription is active or trialing and
  * the stored period has not ended. A missing end date keeps the previous
@@ -182,42 +181,61 @@ export function resolveBillingPeriod(
 export async function getUsageForBusiness(
   businessId: string,
   now = new Date(),
+  db: DatabaseClient = prisma,
 ): Promise<BusinessUsage> {
- const [business, subscription] = await Promise.all([
-  prisma.business.findUnique({
+  const businessSelect = {
     where: { id: businessId },
     select: { id: true, timezone: true },
-  }),
-  getSubscriptionForBusiness(businessId, now),
-]);
+  } as const;
+  // A transaction session cannot run queries concurrently. Outside a transaction
+  // the same reads stay parallel.
+  const [business, subscription] = db.dbSession
+    ? [
+        await db.business.findUnique(businessSelect),
+        await getSubscriptionForBusiness(businessId, now, db),
+      ]
+    : await Promise.all([
+        db.business.findUnique(businessSelect),
+        getSubscriptionForBusiness(businessId, now, db),
+      ]);
 
-if (!business) {
-  throw new ApiError(404, "Business not found");
-}
+  if (!business) {
+    throw new ApiError(404, "Business not found");
+  }
   const plan = effectivePlan(subscription);
   const { periodStart, periodEnd } = resolveBillingPeriod(subscription, business.timezone, now);
   const createdAt = { gte: periodStart, lt: periodEnd };
+  const callWhere = { businessId: business.id, createdAt };
 
-  const [callsUsed, callSeconds, leadsUsed, agentsUsed] = await Promise.all([
-    prisma.call.count({ where: { businessId: business.id, createdAt } }),
-    prisma.call.aggregate({
-      where: { businessId: business.id, createdAt, duration: { gt: 0 } },
+  const callsUsed = () => db.call.count({ where: callWhere });
+  const callSeconds = () =>
+    db.call.aggregate({
+      where: { ...callWhere, duration: { gt: 0 } },
       _sum: { duration: true },
-    }),
-    prisma.lead.count({ where: { businessId: business.id, createdAt } }),
-    prisma.agent.count({ where: { businessId: business.id } }),
-  ]);
+    });
+  const leadsUsedQuery = () => db.lead.count({ where: callWhere });
+  const agentsUsedQuery = () => db.agent.count({ where: { businessId: business.id } });
+
+  const [callsUsedCount, callSecondTotals, leadsUsed, agentsUsed] = db.dbSession
+    ? [
+        await callsUsed(),
+        await callSeconds(),
+        await leadsUsedQuery(),
+        await agentsUsedQuery(),
+      ]
+    : await Promise.all([callsUsed(), callSeconds(), leadsUsedQuery(), agentsUsedQuery()]);
+
   // Period policy: ceil(sum of positive call seconds / 60). Two 30-second calls are 1 minute.
   // Each call contributes its stored duration once. See lib/billing/minutes.ts.
-  const minutesUsed = periodMinutesFromSeconds(callSeconds._sum.duration ?? 0);
+  const minutesUsed = periodMinutesFromSeconds(callSecondTotals._sum.duration ?? 0);
 
   try {
-    await prisma.billingUsage.upsert({
+    await db.billingUsage.upsert({
       where: {
         businessId_periodStart_periodEnd: { businessId: business.id, periodStart, periodEnd },
       },
-      create: { businessId: business.id, periodStart, periodEnd, minutesUsed, leadsUsed, callsUsed },
-      update: { minutesUsed, leadsUsed, callsUsed },
+      create: { businessId: business.id, periodStart, periodEnd, minutesUsed, leadsUsed, callsUsed: callsUsedCount },
+      update: { minutesUsed, leadsUsed, callsUsed: callsUsedCount },
     });
   } catch (error) {
     // Two first requests of a period can race on the unique key; the other one saved the same numbers.
@@ -238,7 +256,7 @@ if (!business) {
     includedLeads: limits ? limits.includedLeads : 0,
     agentsUsed,
     includedAgents: limits ? limits.includedAgents : 0,
-    callsUsed,
-      subscription, 
+    callsUsed: callsUsedCount,
+    subscription,
   };
 }
