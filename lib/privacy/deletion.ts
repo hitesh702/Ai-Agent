@@ -2,12 +2,46 @@ import { CallStatus } from "@prisma/client";
 import { ApiError } from "@/lib/api/errors";
 import { verifyPassword } from "@/lib/auth/password";
 import { clearSessionCookie } from "@/lib/auth/session";
-import { prisma } from "@/lib/db";
-import { recordPrivacyAudit } from "@/lib/privacy/audit";
+import { prisma, type DatabaseClient } from "@/lib/db";
+import { logPrivacyAudit, recordPrivacyAudit, writePrivacyAudit } from "@/lib/privacy/audit";
 import { describeError, securityLog } from "@/lib/security/log";
 import { getTelephonyProvider } from "@/lib/telephony";
 
 const FINISHED: CallStatus[] = [CallStatus.ENDED, CallStatus.FAILED];
+
+type CompletionAudit = {
+  businessId: string;
+  actorUserId?: string | null;
+  resourceType: string;
+  resourceId: string;
+};
+
+/**
+ * Runs the deletion and its completion audit in one transaction.
+ * A retry aborts the previous attempt, so only the committed attempt keeps
+ * a completion row. The application log runs after commit.
+ */
+async function commitDeletion<T>(audit: CompletionAudit, work: (tx: DatabaseClient) => Promise<T>): Promise<T> {
+  const result = await prisma.$transaction(async (tx) => {
+    const value = await work(tx);
+    await writePrivacyAudit(tx, {
+      businessId: audit.businessId,
+      actorUserId: audit.actorUserId,
+      event: "DATA_DELETED",
+      resourceType: audit.resourceType,
+      resourceId: audit.resourceId,
+    });
+    return value;
+  });
+  logPrivacyAudit({
+    businessId: audit.businessId,
+    actorUserId: audit.actorUserId,
+    event: "DATA_DELETED",
+    resourceType: audit.resourceType,
+    resourceId: audit.resourceId,
+  });
+  return result;
+}
 
 async function tryDeleteProviderArtifacts(providerCallId: string | null): Promise<boolean> {
   if (!providerCallId) return false;
@@ -30,24 +64,26 @@ export async function clearCallTranscript(input: {
   callId: string;
   actorUserId?: string | null;
 }) {
-  const call = await prisma.call.findFirst({
-    where: { id: input.callId, businessId: input.businessId },
-    select: { id: true },
-  });
-  if (!call) throw new ApiError(404, "Call not found");
-
-  await prisma.call.update({
-    where: { id: call.id },
-    data: { transcript: null },
-  });
-  await recordPrivacyAudit({
-    businessId: input.businessId,
-    actorUserId: input.actorUserId,
-    event: "DATA_DELETED",
-    resourceType: "transcript",
-    resourceId: call.id,
-  });
-  return { id: call.id, transcriptDeleted: true };
+  return commitDeletion(
+    {
+      businessId: input.businessId,
+      actorUserId: input.actorUserId,
+      resourceType: "transcript",
+      resourceId: input.callId,
+    },
+    async (tx) => {
+      const call = await tx.call.findFirst({
+        where: { id: input.callId, businessId: input.businessId },
+        select: { id: true },
+      });
+      if (!call) throw new ApiError(404, "Call not found");
+      await tx.call.update({
+        where: { id: call.id },
+        data: { transcript: null },
+      });
+      return { id: call.id, transcriptDeleted: true as const };
+    },
+  );
 }
 
 export async function clearCallRecording(input: {
@@ -62,22 +98,30 @@ export async function clearCallRecording(input: {
   if (!call) throw new ApiError(404, "Call not found");
 
   const providerConfirmed = await tryDeleteProviderArtifacts(call.providerCallId);
-  await prisma.call.update({
-    where: { id: call.id },
-    data: { recordingUrl: null },
-  });
-  await recordPrivacyAudit({
-    businessId: input.businessId,
-    actorUserId: input.actorUserId,
-    event: "DATA_DELETED",
-    resourceType: "recording",
-    resourceId: call.id,
-  });
-  return {
-    id: call.id,
-    recordingDeletedLocally: true,
-    providerDeletionConfirmed: providerConfirmed,
-  };
+  return commitDeletion(
+    {
+      businessId: input.businessId,
+      actorUserId: input.actorUserId,
+      resourceType: "recording",
+      resourceId: call.id,
+    },
+    async (tx) => {
+      const current = await tx.call.findFirst({
+        where: { id: call.id, businessId: input.businessId },
+        select: { id: true },
+      });
+      if (!current) throw new ApiError(404, "Call not found");
+      await tx.call.update({
+        where: { id: current.id },
+        data: { recordingUrl: null },
+      });
+      return {
+        id: current.id,
+        recordingDeletedLocally: true as const,
+        providerDeletionConfirmed: providerConfirmed,
+      };
+    },
+  );
 }
 
 export async function deleteWorkspaceCustomerData(input: {
@@ -92,19 +136,18 @@ export async function deleteWorkspaceCustomerData(input: {
     resourceId: input.businessId,
   });
 
-  const result = await prisma.$transaction(async (tx) => {
-    const leads = await tx.lead.deleteMany({ where: { businessId: input.businessId } });
-    return { leads: leads.count };
-  });
-
-  await recordPrivacyAudit({
-    businessId: input.businessId,
-    actorUserId: input.actorUserId,
-    event: "DATA_DELETED",
-    resourceType: "customer_data",
-    resourceId: input.businessId,
-  });
-  return result;
+  return commitDeletion(
+    {
+      businessId: input.businessId,
+      actorUserId: input.actorUserId,
+      resourceType: "customer_data",
+      resourceId: input.businessId,
+    },
+    async (tx) => {
+      const leads = await tx.lead.deleteMany({ where: { businessId: input.businessId } });
+      return { leads: leads.count };
+    },
+  );
 }
 
 export async function deleteWorkspaceCallHistory(input: {
@@ -129,20 +172,22 @@ export async function deleteWorkspaceCallHistory(input: {
     if (await tryDeleteProviderArtifacts(call.providerCallId)) providerConfirmed += 1;
   }
 
-  const deleted = await prisma.call.deleteMany({
-    where: {
+  const ids = calls.map((call) => call.id);
+  const deleted = await commitDeletion(
+    {
       businessId: input.businessId,
-      status: { in: FINISHED },
+      actorUserId: input.actorUserId,
+      resourceType: "call_history",
+      resourceId: input.businessId,
     },
-  });
-
-  await recordPrivacyAudit({
-    businessId: input.businessId,
-    actorUserId: input.actorUserId,
-    event: "DATA_DELETED",
-    resourceType: "call_history",
-    resourceId: input.businessId,
-  });
+    async (tx) => tx.call.deleteMany({
+      where: {
+        businessId: input.businessId,
+        id: { in: ids },
+        status: { in: FINISHED },
+      },
+    }),
+  );
 
   return { calls: deleted.count, providerDeletionConfirmed: providerConfirmed };
 }
@@ -151,18 +196,21 @@ export async function deleteWorkspaceTranscripts(input: {
   businessId: string;
   actorUserId: string;
 }) {
-  const updated = await prisma.call.updateMany({
-    where: { businessId: input.businessId, transcript: { not: null } },
-    data: { transcript: null },
-  });
-  await recordPrivacyAudit({
-    businessId: input.businessId,
-    actorUserId: input.actorUserId,
-    event: "DATA_DELETED",
-    resourceType: "transcripts",
-    resourceId: input.businessId,
-  });
-  return { transcripts: updated.count };
+  return commitDeletion(
+    {
+      businessId: input.businessId,
+      actorUserId: input.actorUserId,
+      resourceType: "transcripts",
+      resourceId: input.businessId,
+    },
+    async (tx) => {
+      const updated = await tx.call.updateMany({
+        where: { businessId: input.businessId, transcript: { not: null } },
+        data: { transcript: null },
+      });
+      return { transcripts: updated.count };
+    },
+  );
 }
 
 export async function deleteWorkspaceRecordings(input: {
@@ -177,18 +225,22 @@ export async function deleteWorkspaceRecordings(input: {
   for (const call of calls) {
     if (await tryDeleteProviderArtifacts(call.providerCallId)) providerConfirmed += 1;
   }
-  const updated = await prisma.call.updateMany({
-    where: { businessId: input.businessId, recordingUrl: { not: null } },
-    data: { recordingUrl: null },
-  });
-  await recordPrivacyAudit({
-    businessId: input.businessId,
-    actorUserId: input.actorUserId,
-    event: "DATA_DELETED",
-    resourceType: "recordings",
-    resourceId: input.businessId,
-  });
-  return { recordings: updated.count, providerDeletionConfirmed: providerConfirmed };
+  const ids = calls.map((call) => call.id);
+  return commitDeletion(
+    {
+      businessId: input.businessId,
+      actorUserId: input.actorUserId,
+      resourceType: "recordings",
+      resourceId: input.businessId,
+    },
+    async (tx) => {
+      const updated = await tx.call.updateMany({
+        where: { businessId: input.businessId, id: { in: ids }, recordingUrl: { not: null } },
+        data: { recordingUrl: null },
+      });
+      return { recordings: updated.count, providerDeletionConfirmed: providerConfirmed };
+    },
+  );
 }
 
 export async function deleteOwnedBusiness(input: {
@@ -219,22 +271,26 @@ export async function deleteOwnedBusiness(input: {
     resourceId: business.id,
   });
 
-  const remaining = await prisma.$transaction(async (tx) => {
-    await tx.business.delete({ where: { id: business.id } });
-    return tx.business.count({ where: { ownerId: input.userId } });
-  });
+  const outcome = await commitDeletion(
+    {
+      businessId: business.id,
+      actorUserId: input.userId,
+      resourceType: "business",
+      resourceId: business.id,
+    },
+    async (tx) => {
+      const owned = await tx.business.findFirst({
+        where: { id: business.id, ownerId: input.userId },
+        select: { id: true },
+      });
+      if (!owned) throw new ApiError(404, "Business not found");
+      await tx.business.delete({ where: { id: business.id } });
+      const remaining = await tx.business.count({ where: { ownerId: input.userId } });
+      if (remaining === 0) await tx.user.delete({ where: { id: input.userId } });
+      return { deletedBusiness: true as const, accountDeleted: remaining === 0 };
+    },
+  );
 
-  if (remaining === 0) {
-    await prisma.user.delete({ where: { id: input.userId } });
-    await clearSessionCookie();
-  }
-
-  securityLog("info", "privacy.audit", {
-    event: "DATA_DELETED",
-    resourceType: "business",
-    resourceId: business.id,
-    actorUserId: input.userId,
-  });
-
-  return { deletedBusiness: true, accountDeleted: remaining === 0 };
+  if (outcome.accountDeleted) await clearSessionCookie();
+  return outcome;
 }
