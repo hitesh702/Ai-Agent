@@ -6,18 +6,38 @@ on:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 22.24.0
           cache: npm
       - run: npm ci
       - run: npm run lint
       - run: npx next typegen
       - run: NODE_OPTIONS='--max-old-space-size=2048' npx tsc --noEmit --pretty false --incremental false
       - run: npm test
+      - name: Install disposable MongoDB
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lsof ca-certificates curl
+          version=8.0.15
+          name="mongodb-linux-x86_64-ubuntu2404-${version}"
+          curl -fsSL "https://fastdl.mongodb.org/linux/${name}.tgz" -o "$RUNNER_TEMP/mongo.tgz"
+          tar -xzf "$RUNNER_TEMP/mongo.tgz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/${name}/bin" >> "$GITHUB_PATH"
+          rm -f "$RUNNER_TEMP/mongo.tgz"
+          "$RUNNER_TEMP/${name}/bin/mongod" --version
+      - name: Disposable integration tests
+        run: npm run test:integration
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+      - name: Disposable security tests
+        run: npm run test:security
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
       - name: Production build
         run: npm run build
         env:
