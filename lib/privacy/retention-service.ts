@@ -1,5 +1,8 @@
 import { AppointmentStatus, CallStatus, CampaignLeadStatus, CampaignStatus, FollowUpStatus, Prisma } from "@prisma/client";
+import { ApiError } from "@/lib/api/errors";
 import { prisma } from "@/lib/db";
+import { hasBlockingSuppression } from "@/lib/privacy/opt-out-request";
+import { preservePhoneSuppression } from "@/lib/privacy/phone-identity";
 import { recordPrivacyAudit } from "@/lib/privacy/audit";
 import { cutoffFromDays, getRetentionPolicy } from "@/lib/privacy/retention";
 import { describeError, securityLog } from "@/lib/security/log";
@@ -132,11 +135,31 @@ export async function runRetentionJob(options: {
           },
         },
       },
-      select: { id: true, businessId: true },
+      select: { id: true, businessId: true, phone: true, doNotCall: true },
       take: 200,
     });
 
     for (const lead of stale) {
+      const optedOut = lead.doNotCall || (await hasBlockingSuppression(lead.businessId, lead.id));
+      if (optedOut) {
+        try {
+          await preservePhoneSuppression(prisma, {
+            businessId: lead.businessId,
+            leadId: lead.id,
+            phone: lead.phone,
+          });
+        } catch (error) {
+          if (!(error instanceof ApiError && error.status === 400)) {
+            securityLog("warn", "privacy.opt_out", {
+              action: "retention_preserve_failed",
+              businessId: lead.businessId,
+              leadId: lead.id,
+              error: describeError(error),
+            });
+            continue;
+          }
+        }
+      }
       await prisma.lead.update({
         where: { id: lead.id },
         data: {
@@ -162,6 +185,7 @@ export async function runRetentionJob(options: {
     const auditWhere = options.businessId
       ? { businessId: options.businessId, createdAt: { lt: logCutoff } }
       : { createdAt: { lt: logCutoff } };
+    // opt_out_requests and phone_suppressions are not deleted here. Suppression has no expiry.
     const audit = await prisma.privacyAuditEvent.deleteMany({ where: auditWhere });
     result.auditDeleted = audit.count;
   }

@@ -1,7 +1,9 @@
-import { FollowUpStatus, LeadStatus, Prisma } from "@prisma/client";
-import { prisma } from "@/lib/db";
+import { FollowUpStatus, LeadStatus } from "@prisma/client";
+import { prisma, type DatabaseClient } from "@/lib/db";
 import { ApiError } from "@/lib/api/http";
 import { requirePlanFeature } from "@/lib/billing/entitlements";
+import { callableLeadWhere } from "@/lib/privacy/contact";
+import { hasBlockingSuppression } from "@/lib/privacy/opt-out-request";
 
 const ACTIVE_FOLLOW_UP: FollowUpStatus[] = [
   FollowUpStatus.PENDING,
@@ -20,7 +22,7 @@ export type CreateFollowUpInput = {
 
 export async function createFollowUpJob(
   input: CreateFollowUpInput,
-  tx: Prisma.TransactionClient | typeof prisma = prisma,
+  tx: DatabaseClient = prisma,
 ) {
   if (Number.isNaN(input.scheduledAt.getTime())) {
     throw new Error("Invalid follow-up scheduledAt");
@@ -32,7 +34,7 @@ export async function createFollowUpJob(
     select: { doNotCall: true },
   });
   if (!lead) throw new ApiError(404, "Lead not found");
-  if (lead.doNotCall) {
+  if (lead.doNotCall || (await hasBlockingSuppression(input.businessId, input.leadId, tx))) {
     throw new ApiError(403, "This lead has opted out of calls");
   }
 
@@ -119,14 +121,16 @@ export async function scheduleFollowUpFromCallResult(input: {
       : new Date(Date.now() + 24 * 60 * 60 * 1000);
 
   return prisma.$transaction(async (tx) => {
-    await tx.lead.update({
-      where: { id: input.leadId },
+    if (await hasBlockingSuppression(input.businessId, input.leadId, tx)) return null;
+    const claimed = await tx.lead.updateMany({
+      where: { id: input.leadId, businessId: input.businessId, ...callableLeadWhere() },
       data: {
         followUpRequired: true,
         followUpAt: scheduledAt,
         status: LeadStatus.FOLLOW_UP,
       },
     });
+    if (claimed.count !== 1) return null;
 
     return createFollowUpJob(
       {
@@ -151,8 +155,11 @@ export async function scheduleManualFollowUp(input: {
   reminder?: boolean;
 }) {
   return prisma.$transaction(async (tx) => {
-    await tx.lead.update({
-      where: { id: input.leadId },
+    if (await hasBlockingSuppression(input.businessId, input.leadId, tx)) {
+      throw new ApiError(403, "This lead has opted out of calls");
+    }
+    const claimed = await tx.lead.updateMany({
+      where: { id: input.leadId, businessId: input.businessId, ...callableLeadWhere() },
       data: {
         followUpRequired: true,
         followUpAt: input.scheduledAt,
@@ -161,6 +168,9 @@ export async function scheduleManualFollowUp(input: {
         status: LeadStatus.FOLLOW_UP,
       },
     });
+    if (claimed.count !== 1) {
+      throw new ApiError(403, "This lead has opted out of calls");
+    }
 
     return createFollowUpJob(
       {

@@ -24,8 +24,8 @@ type PrivacyAuditInput = {
  * client so a completion record commits or rolls back with the deletion.
  * The row stores identifiers and the event name only.
  */
-export async function writePrivacyAudit(db: DatabaseClient, input: PrivacyAuditInput): Promise<void> {
-  await db.privacyAuditEvent.create({
+export async function writePrivacyAudit(db: DatabaseClient, input: PrivacyAuditInput): Promise<{ id: string }> {
+  const row = await db.privacyAuditEvent.create({
     data: {
       businessId: input.businessId,
       actorUserId: input.actorUserId ?? null,
@@ -33,7 +33,9 @@ export async function writePrivacyAudit(db: DatabaseClient, input: PrivacyAuditI
       resourceType: input.resourceType ?? null,
       resourceId: input.resourceId ?? null,
     },
+    select: { id: true },
   });
+  return { id: row.id };
 }
 
 /** Application log for an audit row that has already committed. */

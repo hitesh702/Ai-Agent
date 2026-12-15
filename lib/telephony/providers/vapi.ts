@@ -101,6 +101,7 @@ export class VapiTelephonyProvider implements TelephonyProvider {
       }
       return this.postCall(
         config.apiKey,
+        input.authorizeDispatch,
         savedAssistantCallPreview({
           assistantId,
           phoneNumberId: config.phoneNumberId,
@@ -218,7 +219,7 @@ export class VapiTelephonyProvider implements TelephonyProvider {
       ...(callServer ? { server: callServer } : {}),
     };
 
-    return this.postCall(config.apiKey, {
+    return this.postCall(config.apiKey, input.authorizeDispatch, {
       phoneNumberId: config.phoneNumberId,
       customer: {
         number: input.customerNumber,
@@ -228,7 +229,22 @@ export class VapiTelephonyProvider implements TelephonyProvider {
     });
   }
 
-  private async postCall(apiKey: string, body: unknown): Promise<{ providerCallId: string }> {
+  private async postCall(
+    apiKey: string,
+    authorize: (() => Promise<void>) | undefined,
+    body: unknown,
+  ): Promise<{ providerCallId: string }> {
+    if (!authorize) {
+      throw new ProviderStartError(
+        {
+          code: "dispatch_unauthorized",
+          httpStatus: 403,
+          message: "Outbound dispatch was not authorized.",
+        },
+        { stage: "create_call" },
+      );
+    }
+    await authorize();
     const response = await fetch("https://api.vapi.ai/call", {
       method: "POST",
       headers: {

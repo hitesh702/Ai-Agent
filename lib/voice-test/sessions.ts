@@ -133,6 +133,9 @@ export async function createBrowserVoiceTest(input: {
   language: string;
 }): Promise<PublicBrowserVoiceTest> {
   await connectMongoDB();
+  // Index builds are asynchronous. Inserting before browser_voice_one_active
+  // exists lets a second active session land without a duplicate-key error.
+  await BrowserVoiceTestModel.init();
   const staleBefore = new Date(Date.now() - STALE_MS);
   await BrowserVoiceTestModel.updateMany(
     { businessId: input.businessId, status: "ACTIVE", createdAt: { $lt: staleBefore } },

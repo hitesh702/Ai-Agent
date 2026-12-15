@@ -156,6 +156,8 @@ const RELATIONS: Record<ModelName, Record<string, Relation>> = {
   },
   rateLimit: {},
   privacyAuditEvent: {},
+  optOutRequest: {},
+  phoneSuppression: {},
 };
 const COMPOUND_UNIQUE: Partial<Record<ModelName, string[][]>> = {
   call: [["provider", "providerCallId"]],
@@ -177,6 +179,8 @@ const CASCADES: Partial<
     { action: "cascade", model: "followUp", field: "businessId" },
     { action: "cascade", model: "subscription", field: "businessId" },
     { action: "cascade", model: "billingUsage", field: "businessId" },
+    { action: "cascade", model: "optOutRequest", field: "businessId" },
+    { action: "cascade", model: "phoneSuppression", field: "businessId" },
   ],
   agent: [
     { action: "cascade", model: "call", field: "agentId" },
@@ -963,6 +967,8 @@ export class MongoPrisma {
   get billingUsage() { return this.delegate("billingUsage"); }
   get rateLimit() { return this.delegate("rateLimit"); }
   get privacyAuditEvent() { return this.delegate("privacyAuditEvent"); }
+  get optOutRequest() { return this.delegate("optOutRequest"); }
+  get phoneSuppression() { return this.delegate("phoneSuppression"); }
 
   async $transaction<T>(input: (tx: MongoPrisma) => Promise<T>): Promise<T> {
     if (typeof input !== "function") {

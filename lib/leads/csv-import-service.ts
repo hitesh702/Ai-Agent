@@ -1,4 +1,4 @@
-import { LeadStatus } from "@prisma/client";
+import { ConsentStatus, LeadStatus } from "@prisma/client";
 import { ApiError, handleApiError, jsonError, jsonOk } from "@/lib/api/http";
 import { ensureUsageHoldIndexes, reserveLeadSlots, type CapacityHold } from "@/lib/billing/capacity";
 import { runInTransaction } from "@/lib/db";
@@ -10,6 +10,7 @@ import {
   type CsvImportIssue,
   type CsvImportRow,
 } from "./csv-import";
+import { classifyPhone, suppressedCanonicalPhones } from "@/lib/privacy/phone-identity";
 
 export const CSV_IMPORT_FAILED_MESSAGE =
   "Unable to import CSV. Please check the file and try again.";
@@ -92,16 +93,35 @@ export async function importCsvLeads(
 
       let imported = 0;
       if (confirm && plan.valid.length > 0) {
+        const blocked = await suppressedCanonicalPhones(businessId, plan.valid.map((row) => row.phone));
+        const now = new Date();
         pending.hold = await reserveLeadSlots(businessId, plan.valid.length, tx.dbSession);
         const created = await tx.lead.createMany({
-          data: plan.valid.map((row) => ({
-            businessId,
-            name: row.name,
-            phone: row.phone,
-            email: row.email,
-            source: "CSV Import",
-            status: LeadStatus.NEW,
-          })),
+          data: plan.valid.map((row) => {
+            const classified = classifyPhone(row.phone);
+            const canonical = classified.kind === "invalid" ? row.phone : classified.canonical;
+            const suppressed = classified.kind !== "invalid" && blocked.has(classified.canonical);
+            return {
+              businessId,
+              name: row.name,
+              phone: canonical,
+              email: row.email,
+              source: "CSV Import",
+              status: suppressed ? LeadStatus.NOT_INTERESTED : LeadStatus.NEW,
+              ...(suppressed
+                ? {
+                    doNotCall: true,
+                    optedOutAt: now,
+                    optOutReason: "Phone number is opted out",
+                    consentStatus: ConsentStatus.WITHDRAWN,
+                    consentAt: now,
+                    consentSource: "phone_suppression",
+                    followUpRequired: false,
+                    followUpAt: null,
+                  }
+                : {}),
+            };
+          }),
         });
         imported = created.count;
         if (imported !== plan.valid.length) {

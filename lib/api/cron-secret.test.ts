@@ -36,10 +36,14 @@ describe("CRON_SECRET", () => {
   });
 
   it("gates both schedulers on the secret before the all-business job", () => {
-    for (const file of ["app/api/campaigns/process/route.ts", "app/api/followups/process/route.ts"]) {
+    for (const file of [
+      "app/api/campaigns/process/route.ts",
+      "app/api/followups/process/route.ts",
+      "app/api/privacy/opt-outs/reconcile/route.ts",
+    ]) {
       const source = readFileSync(file, "utf8");
       const gate = source.indexOf("hasValidCronSecret(request)");
-      const job = source.search(/processRunningCampaigns\(\)|processDueFollowUps\(\)/);
+      const job = source.search(/processRunningCampaigns\(\)|processDueFollowUps\(\)|reconcilePendingOptOuts\(\)/);
       assert.ok(gate > 0, file);
       assert.ok(job > gate, file);
     }

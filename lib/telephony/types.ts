@@ -34,6 +34,12 @@ export type StartOutboundCallInput = {
   opening?: string | null;
   /** Ignored. Vapi cannot delay recording until after a disclosure, so the provider always sends recording off. */
   recordingEnabled?: boolean;
+  /**
+   * Server-side consent and suppression check. The provider must await this
+   * immediately before the outbound HTTP request. A missing callback refuses
+   * the request.
+   */
+  authorizeDispatch?: () => Promise<void>;
 };
 
 export type ProviderCallSnapshot = {

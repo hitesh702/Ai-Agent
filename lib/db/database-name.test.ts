@@ -52,6 +52,8 @@ describe("production database names", () => {
       "campaigns",
       "follow_ups",
       "leads",
+      "opt_out_requests",
+      "phone_suppressions",
       "privacy_audit_events",
       "rate_limits",
       "razorpay_webhook_events",

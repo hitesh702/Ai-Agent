@@ -1,6 +1,7 @@
 import {
   CallStatus,
   CallSummaryStatus,
+  ConsentStatus,
   FollowUpStatus,
   LeadStatus,
   Prisma,
@@ -27,6 +28,7 @@ import { getCallEvidence } from "@/lib/calling/call-evidence";
 import { releaseDialLock } from "@/lib/calling/dial-lock";
 import { isValidCallWebhookToken } from "@/lib/telephony/webhook-auth";
 import { extractVapiCallFacts } from "@/lib/telephony/vapi-payload";
+import { optOutLead } from "@/lib/privacy/opt-out";
 import { describeError } from "@/lib/security/log";
 
 function mapProviderStatus(status: string | undefined): CallStatus | null {
@@ -48,6 +50,15 @@ function mapProviderStatus(status: string | undefined): CallStatus | null {
     default:
       return null;
   }
+}
+
+async function leadAllowsStatusChange(leadId: string) {
+  const lead = await prisma.lead.findUnique({
+    where: { id: leadId },
+    select: { doNotCall: true, consentStatus: true },
+  });
+  if (!lead || lead.doNotCall) return false;
+  return lead.consentStatus !== ConsentStatus.DENIED && lead.consentStatus !== ConsentStatus.WITHDRAWN;
 }
 
 function mapLeadStatusFromInterest(interest?: string): LeadStatus | null {
@@ -301,52 +312,59 @@ export async function applyProviderSnapshot(input: {
     });
   }
 
-  if (leadStatus) {
-    await prisma.lead.update({
-      where: { id: existing.leadId },
-      data: { status: leadStatus, ...(optOut ? { doNotCall: true } : {}) },
+  if (optOut) {
+    // Leave a CALLING campaign row for the outcome below. This does not
+    // cancel a call the provider has already accepted.
+    await optOutLead({
+      businessId: existing.businessId,
+      leadId: existing.leadId,
+      source: "provider_webhook",
+      reason: "Customer asked not to be called",
+    }, { includeCallingCampaignLeads: false });
+    console.info("[calls] opt-out recorded", {
+      callId: existing.id,
+      leadId: existing.leadId,
     });
-    if (optOut) {
-      console.info("[calls] opt-out recorded", {
-        callId: existing.id,
-        leadId: existing.leadId,
-      });
-    }
-
-    // Opt-out / refusal cancels active follow-ups
-    if (leadStatus === LeadStatus.NOT_INTERESTED) {
-      await prisma.followUp.updateMany({
-        where: {
-          leadId: existing.leadId,
-          status: {
-            in: [
-              FollowUpStatus.PENDING,
-              FollowUpStatus.READY,
-              FollowUpStatus.QUEUED,
-            ],
-          },
-        },
-        data: {
-          status: FollowUpStatus.CANCELLED,
-          skipReason: "Lead opted out / refused further calls",
-        },
-      });
+  } else if (await leadAllowsStatusChange(existing.leadId)) {
+    if (leadStatus) {
       await prisma.lead.update({
         where: { id: existing.leadId },
-        data: { followUpRequired: false },
+        data: { status: leadStatus },
+      });
+      if (leadStatus === LeadStatus.NOT_INTERESTED) {
+        await prisma.followUp.updateMany({
+          where: {
+            leadId: existing.leadId,
+            status: {
+              in: [
+                FollowUpStatus.PENDING,
+                FollowUpStatus.READY,
+                FollowUpStatus.QUEUED,
+              ],
+            },
+          },
+          data: {
+            status: FollowUpStatus.CANCELLED,
+            skipReason: "Lead opted out / refused further calls",
+          },
+        });
+        await prisma.lead.update({
+          where: { id: existing.leadId },
+          data: { followUpRequired: false },
+        });
+      }
+    } else if (status === CallStatus.ENDED) {
+      const reached = !outcome || isConversationOutcome(outcome);
+      await prisma.lead.update({
+        where: { id: existing.leadId },
+        data: { status: reached ? LeadStatus.COMPLETED : LeadStatus.NO_RESPONSE },
+      });
+    } else if (status === CallStatus.RINGING || status === CallStatus.IN_PROGRESS) {
+      await prisma.lead.update({
+        where: { id: existing.leadId },
+        data: { status: LeadStatus.CALLING },
       });
     }
-  } else if (status === CallStatus.ENDED) {
-    const reached = !outcome || isConversationOutcome(outcome);
-    await prisma.lead.update({
-      where: { id: existing.leadId },
-      data: { status: reached ? LeadStatus.COMPLETED : LeadStatus.NO_RESPONSE },
-    });
-  } else if (status === CallStatus.RINGING || status === CallStatus.IN_PROGRESS) {
-    await prisma.lead.update({
-      where: { id: existing.leadId },
-      data: { status: LeadStatus.CALLING },
-    });
   }
 
   const terminal = outcome

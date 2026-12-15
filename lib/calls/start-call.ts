@@ -5,11 +5,13 @@ import { ApiError } from "@/lib/api/http";
 import { reserveCallMinute } from "@/lib/billing/capacity";
 import { saveCallEvidence } from "@/lib/calling/call-evidence";
 import { acquireDialLock, releaseDialLock } from "@/lib/calling/dial-lock";
-import { evaluateCallingHours, evaluateConsent, evaluateRecording } from "@/lib/calling/gate";
+import { evaluateCallingHours, evaluateRecording } from "@/lib/calling/gate";
+import { assertOutboundAuthorized, authorizeOutboundDispatch } from "@/lib/privacy/opt-out-request";
 import { createId } from "@/lib/models/ids";
 import type { TelephonyProvider } from "@/lib/telephony/types";
 import { describeError, securityLog } from "@/lib/security/log";
 import { ProviderStartError } from "@/lib/telephony/provider-errors";
+import { callableLeadWhere } from "@/lib/privacy/contact";
 import { getEffectiveComplianceConfig } from "@/lib/privacy/config";
 import type { CallingWindowConfig } from "@/lib/followups/schedule";
 
@@ -79,10 +81,7 @@ export async function startOutboundCallForBusiness(input: {
     throw new ApiError(403, "Calling is turned off for this business", { code: "calling_disabled" });
   }
 
-  const consent = evaluateConsent(lead);
-  if (!consent.ok) {
-    throw new ApiError(consent.status, consent.message, { code: consent.code });
-  }
+  const consent = await assertOutboundAuthorized(prisma, lead);
 
   const now = options?.now ?? new Date();
   const businessWindow: CallingWindowConfig = {
@@ -182,18 +181,28 @@ export async function startOutboundCallForBusiness(input: {
     throw error;
   }
 
-  await prisma.lead.update({
-    where: { id: lead.id },
-    data: { status: LeadStatus.CALLING },
-  });
-
   const serverUrl =
     process.env.VAPI_SERVER_URL?.trim() || process.env.APP_URL?.trim();
 
   try {
+    // Last database check before the provider request. A call the provider
+    // has already accepted cannot be cancelled by this update.
+    const claimed = await prisma.lead.updateMany({
+      where: { id: lead.id, businessId: business.id, ...callableLeadWhere() },
+      data: { status: LeadStatus.CALLING },
+    });
+    if (claimed.count !== 1) {
+      const current = await prisma.lead.findFirst({
+        where: { id: lead.id, businessId: business.id },
+      });
+      if (current) await assertOutboundAuthorized(prisma, current);
+      throw new ApiError(403, "This lead has opted out of calls", { code: "do_not_call" });
+    }
+
+    const destination = toE164Phone(lead.phone);
     const result = await provider.startOutboundCall({
       callId: call.id,
-      customerNumber: toE164Phone(lead.phone),
+      customerNumber: destination,
       customerName: lead.name,
       agent,
       business,
@@ -202,6 +211,7 @@ export async function startOutboundCallForBusiness(input: {
       serverUrl,
       opening: recording.opening,
       recordingEnabled: recording.record,
+      authorizeDispatch: () => authorizeOutboundDispatch(business.id, lead.id, destination),
     });
 
     return prisma.call.update({
@@ -222,8 +232,13 @@ export async function startOutboundCallForBusiness(input: {
         endedAt: new Date(),
       },
     });
-    await prisma.lead.update({
-      where: { id: lead.id },
+    await prisma.lead.updateMany({
+      where: {
+        id: lead.id,
+        businessId: business.id,
+        doNotCall: false,
+        status: LeadStatus.CALLING,
+      },
       data: { status: LeadStatus.NO_RESPONSE },
     });
     await minuteHold.release();

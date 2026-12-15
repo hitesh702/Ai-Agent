@@ -94,6 +94,8 @@ async function main() {
       child = fork("scripts/mongo-worker.ts", [], {
         execArgv: ["--import", "tsx", "--test", "--experimental-test-isolation=none", "--test-force-exit"], timeout: 300000,
         env: { ...env, NEXT_TELEMETRY_DISABLED: "1", NODE_ENV: file.startsWith("tests/security/") ? "development" : "test", SMARTCALL_WORKER: "1", AUTH_SECRET: run + run,
+          SUPPRESSION_HMAC_SECRET: `synthetic-suppression-${run}`,
+          SUPPRESSION_HMAC_VERSION: "1",
           MONGODB_URI: uri, TEST_MONGODB_URI: uri, DOTENV_CONFIG_PATH: "/dev/null" },
       });
       let completed = false;

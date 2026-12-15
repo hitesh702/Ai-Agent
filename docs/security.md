@@ -90,7 +90,8 @@ servers with separate databases, move the counters to a shared store such as Red
 ## Secrets and environment variables
 
 - Secrets are only read on the server: `DATABASE_URL`, `AUTH_SECRET`,
-  `VAPI_API_KEY`, `VAPI_PHONE_NUMBER_ID`, `OPENAI_API_KEY`, `CRON_SECRET`.
+  `SUPPRESSION_HMAC_SECRET`, `VAPI_API_KEY`, `VAPI_PHONE_NUMBER_ID`,
+  `OPENAI_API_KEY`, `CRON_SECRET`.
 - There are no `NEXT_PUBLIC_*` variables. Never put a secret in one; anything
   `NEXT_PUBLIC_` is copied into the browser bundle.
 - `.env*` files and `prisma/dev.db` are git-ignored. `.env.example` only has
@@ -98,6 +99,13 @@ servers with separate databases, move the counters to a shared store such as Red
 - `AUTH_SECRET` must be 32+ random characters in production (the app refuses
   to start sessions otherwise). Rotating it signs everyone out and breaks
   webhooks for calls that are still running.
+- `SUPPRESSION_HMAC_SECRET` must be 32+ random characters and must not equal
+  `AUTH_SECRET`. It keys business-scoped phone opt-out identities. Production
+  boot refuses a missing or short value. Outbound calls fail closed when it
+  is missing. Rotation keeps the old secret in `SUPPRESSION_HMAC_PREVIOUS`
+  (`version:secret`). Old identities stay enforceable only while that secret
+  is retained. The phone number is not stored and cannot be rebuilt from the
+  HMAC.
 - Tests check that client components do not read secret env vars and that
   secret values never appear in API responses or JavaScript bundles.
 

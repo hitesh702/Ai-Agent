@@ -18,6 +18,10 @@ export async function register() {
   if (process.env.NEXT_PHASE === "phase-production-build") return;
 
   requireSecret("AUTH_SECRET", 32);
+  requireSecret("SUPPRESSION_HMAC_SECRET", 32);
+  if ((process.env.SUPPRESSION_HMAC_SECRET?.trim() ?? "") === (process.env.AUTH_SECRET?.trim() ?? "")) {
+    throw new Error("SUPPRESSION_HMAC_SECRET must be different from AUTH_SECRET in production");
+  }
   requireSecret("VAPI_WEBHOOK_SECRET", 16);
   requireSecret("CRON_SECRET", 16);
   requireSecret("RAZORPAY_WEBHOOK_SECRET", 8);

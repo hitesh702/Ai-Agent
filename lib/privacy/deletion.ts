@@ -4,6 +4,7 @@ import { verifyPassword } from "@/lib/auth/password";
 import { clearSessionCookie } from "@/lib/auth/session";
 import { prisma, type DatabaseClient } from "@/lib/db";
 import { logPrivacyAudit, recordPrivacyAudit, writePrivacyAudit } from "@/lib/privacy/audit";
+import { preservePhoneSuppression } from "@/lib/privacy/phone-identity";
 import { describeError, securityLog } from "@/lib/security/log";
 import { getTelephonyProvider } from "@/lib/telephony";
 
@@ -144,8 +145,28 @@ export async function deleteWorkspaceCustomerData(input: {
       resourceId: input.businessId,
     },
     async (tx) => {
-      const leads = await tx.lead.deleteMany({ where: { businessId: input.businessId } });
-      return { leads: leads.count };
+      // Lead deletion does not remove opt_out_requests or phone_suppressions.
+      // Opted-out phones are preserved first, so deleting the lead cannot
+      // drop the only copy of a number that has not been backfilled yet.
+      const leads = await tx.lead.findMany({
+        where: { businessId: input.businessId },
+        select: { id: true, phone: true, doNotCall: true },
+      });
+      const requests = await tx.optOutRequest.findMany({
+        where: { businessId: input.businessId, status: { in: ["PENDING", "APPLIED"] } },
+        select: { leadId: true },
+      });
+      const suppressedLeadIds = new Set(requests.map((request) => request.leadId));
+      for (const lead of leads) {
+        if (!lead.doNotCall && !suppressedLeadIds.has(lead.id)) continue;
+        await preservePhoneSuppression(tx, {
+          businessId: input.businessId,
+          leadId: lead.id,
+          phone: lead.phone,
+        });
+      }
+      const deleted = await tx.lead.deleteMany({ where: { businessId: input.businessId } });
+      return { leads: deleted.count };
     },
   );
 }

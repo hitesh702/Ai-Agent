@@ -98,6 +98,7 @@ Boot refuses to stay up in production unless these are present (`instrumentation
 | `NODE_VERSION` | `22` |
 | `MONGODB_URI` | Path must be exactly `/smartcall_production`. |
 | `AUTH_SECRET` | At least 32 characters. |
+| `SUPPRESSION_HMAC_SECRET` | At least 32 characters, and different from `AUTH_SECRET`. |
 | `APP_URL` | `https://` origin that matches the host users and webhooks use. |
 | `VAPI_WEBHOOK_SECRET` | At least 16 characters. |
 | `CRON_SECRET` | At least 16 characters. |
@@ -223,6 +224,9 @@ Nothing in the process runs on a timer. Follow-ups and campaigns move only when 
 
 - `POST /api/campaigns/process`
 - `POST /api/followups/process`
+- `POST /api/privacy/opt-outs/reconcile`
+
+Those three routes also run phone-opt-out reconciliation. `scripts/backfill-phone-suppression.ts` is not a production migration. It connects only after the disposable-server ownership checks prove the process owns that local mongod. A database name is not accepted as proof. Set `SUPPRESSION_HMAC_SECRET` before the first production boot. Deploying this build to Render before that secret exists will stop the web process from starting.
 
 A valid `x-cron-secret` header runs them for every business. Without that header they run only for a signed-in business.
 

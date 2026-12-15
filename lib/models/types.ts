@@ -239,6 +239,32 @@ export type RateLimit = {
   resetAt: Date;
 };
 
+export type PhoneSuppression = {
+  id: string;
+  businessId: string;
+  leadId: string;
+  keyVersion: number;
+  phoneHmac: string;
+  createdAt: Date;
+};
+
+export type OptOutRequestStatus = "PENDING" | "APPLIED";
+
+/** Identifier-only suppression. No name, phone number, or transcript. */
+export type OptOutRequest = {
+  id: string;
+  businessId: string;
+  leadId: string;
+  source: string;
+  actorUserId: string | null;
+  status: OptOutRequestStatus;
+  requestedAt: Date;
+  appliedAt: Date | null;
+  auditEventId: string | null;
+  attempts: number;
+  lastErrorAt: Date | null;
+};
+
 export type PrivacyAuditEvent = {
   id: string;
   businessId: string;

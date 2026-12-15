@@ -721,6 +721,7 @@ describe("appointment booking", () => {
       business: { id: businessId, name: "Academy", description: null, phone: null, address: null, timezone: "Asia/Kolkata" },
       lead: { id: leadA, name: "Rahul", phone: "9876500001", notes: null },
       knowledge: [],
+      authorizeDispatch: async () => {},
     };
     try {
       const provider = new VapiTelephonyProvider();

@@ -14,6 +14,7 @@
   "lib/leads/csv-import-service.test.ts",
   "lib/leads/csv-capacity.integration.test.ts",
   "lib/privacy/deletion.integration.test.ts",
+  "lib/privacy/consent.integration.test.ts",
   "lib/security/phase1-remediation.test.ts",
   "lib/security/session-store.integration.test.ts",
   "lib/security/tenant-security.test.ts",
