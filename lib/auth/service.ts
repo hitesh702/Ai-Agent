@@ -13,6 +13,16 @@ import { consumeRateLimit, enforceRateLimit, RATE_LIMITS } from "@/lib/security/
 
 const INVALID_LOGIN = "Invalid email or password";
 
+function duplicateUser(error: unknown) {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { name?: string; code?: string; meta?: { modelName?: string } };
+  return (
+    candidate.name === "PrismaClientKnownRequestError" &&
+    candidate.code === "P2002" &&
+    candidate.meta?.modelName === "user"
+  );
+}
+
 const NOT_LIMITED = { allowed: true, remaining: 0, retryAfterSeconds: 0 };
 
 export async function loginWithPassword(input: { email: string; password: string; ip: string | null }) {
@@ -78,15 +88,26 @@ export async function registerAccount(input: {
   }
 
   const passwordHash = await hashPassword(input.password);
-  const { user, business } = await prisma.$transaction(async (tx) => {
-    const user = await tx.user.create({
-      data: { name: input.name, email, passwordHash },
-    });
-    const business = await tx.business.create({
-      data: { ownerId: user.id, name: input.businessName },
-    });
-    return { user, business };
-  });
+  let user;
+  let business;
+  try {
+    ({ user, business } = await prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: { name: input.name, email, passwordHash },
+      });
+      const business = await tx.business.create({
+        data: { ownerId: user.id, name: input.businessName },
+      });
+      return { user, business };
+    }));
+  } catch (error) {
+    // The existence check above can lose a race. The unique index still admits
+    // one account; the loser must get the same duplicate-email error.
+    if (duplicateUser(error)) {
+      throw new ApiError(409, "An account with this email already exists");
+    }
+    throw error;
+  }
 
   await setSessionCookie({ userId: user.id, businessId: business.id, sessionVersion: user.sessionVersion });
   try {

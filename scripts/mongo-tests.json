@@ -8,6 +8,7 @@
   "lib/billing/razorpay-webhook.test.ts",
   "lib/campaigns/queue.test.ts",
   "lib/dashboard/metrics.test.ts",
+  "lib/db/transactions.integration.test.ts",
   "lib/email/smtp-config.test.ts",
   "lib/followups/engine.test.ts",
   "lib/leads/csv-import-service.test.ts",

@@ -98,7 +98,7 @@ class WebhookConfigError extends Error {
  * Apply one already-verified event. The business id in the payload is checked
  * against the subscription row and never selects a different business.
  */
-export async function applyVerifiedRazorpayEvent(parsed: unknown, db: PrismaClient = prisma) {
+export async function applyVerifiedRazorpayEvent(parsed: unknown, db: PrismaClient = prisma as unknown as PrismaClient) {
   const body = asRecord(parsed);
   const event = stringField(body, "event");
   const payload = asRecord(body?.payload);
@@ -297,7 +297,7 @@ async function notifySubscriptionOwner(
  * Subscription activation runs only after the signature matches.
  * A processing failure deletes that claim so Razorpay can retry the same event.
  */
-export async function handleRazorpayWebhook(request: Request, db: PrismaClient = prisma) {
+export async function handleRazorpayWebhook(request: Request, db: PrismaClient = prisma as unknown as PrismaClient) {
   const eventIdHeader = request.headers.get("x-razorpay-event-id")?.trim() || null;
   const eventId = eventIdHeader && eventIdHeader.length <= 120 ? eventIdHeader : null;
   let eventType: string | null = null;

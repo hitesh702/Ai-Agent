@@ -43,7 +43,7 @@ async function main() {
   mkdirSync(directory, { mode: 0o700 });
   const original = statSync(directory);
   const server = spawn("mongod", ["--dbpath", directory, "--bind_ip", "127.0.0.1",
-    "--port", String(port), "--replSet", set, "--nounixsocket", "--logpath", join(directory, "mongo.log")],
+    "--port", String(port), "--replSet", set, "--nounixsocket", "--setParameter", "enableTestCommands=1", "--logpath", join(directory, "mongo.log")],
     { env, stdio: "inherit" });
   const stopped = new Promise<void>(resolve => {
     server.once("close", () => resolve());

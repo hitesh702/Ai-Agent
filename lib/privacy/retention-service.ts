@@ -82,12 +82,12 @@ export async function runRetentionJob(options: {
     });
     if (calls.length) {
       const ids = calls.map((c) => c.id);
-      await prisma.$transaction([
-        prisma.call.updateMany({
+      await prisma.$transaction(async (tx) => {
+        await tx.call.updateMany({
           where: { id: { in: ids } },
           data: { summary: null, errorMessage: null, endedReason: null, transcript: null, recordingUrl: null },
-        }),
-        prisma.callResult.updateMany({
+        });
+        await tx.callResult.updateMany({
           where: { callId: { in: ids } },
           data: {
             summary: null,
@@ -96,8 +96,8 @@ export async function runRetentionJob(options: {
             objections: Prisma.DbNull,
             customerSentiment: null,
           },
-        }),
-      ]);
+        });
+      });
       result.callMetadataRedacted = ids.length;
     }
   }

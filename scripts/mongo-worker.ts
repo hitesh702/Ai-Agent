@@ -27,7 +27,7 @@ describe("disposable MongoDB", async () => {
     throw new Error("Unexpected existing MongoDB client");
   }
   // No models are imported until the native client and Mongoose binding both pass.
-  const client = new mongoose.mongo.MongoClient(uri, { serverSelectionTimeoutMS: 3000 });
+  const client = new mongoose.mongo.MongoClient(uri, { serverSelectionTimeoutMS: 3000, monitorCommands: true });
   await client.connect();
   await authorizeWorker(owner, client);
   mongoose.connection.setClient(client);

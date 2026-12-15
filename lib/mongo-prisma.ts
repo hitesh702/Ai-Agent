@@ -4,6 +4,34 @@ import { createId } from "@/lib/models/ids";
 import { MODEL_MAP, type ModelName } from "@/lib/models/mongoose";
 import { connectMongoDB } from "@/lib/mongodb";
 
+/** A required multi-document transaction cannot be started on this MongoDB topology. */
+export class TransactionUnavailableError extends Error {
+  override name = "TransactionUnavailableError";
+  constructor(message = "Database transactions are temporarily unavailable", { cause }: { cause?: unknown } = {}) {
+    super(message, { cause });
+  }
+}
+
+function unsupportedTransaction(error: unknown) {
+  const message = error instanceof Error ? error.message : "";
+  return /replica set|Transaction numbers are only allowed|does not support transactions/i.test(message);
+}
+
+async function assertTransactionTopology() {
+  const db = mongoose.connection.db;
+  if (!db) throw new TransactionUnavailableError("Database transactions are temporarily unavailable");
+  try {
+    const hello = await db.admin().command({ hello: 1 });
+    if (!hello.setName && hello.msg !== "isdbgrid") {
+      throw new TransactionUnavailableError("Database transactions require a replica set");
+    }
+  } catch (error) {
+    if (error instanceof TransactionUnavailableError) throw error;
+    // Network/server errors are intentionally preserved for normal retry handling.
+    throw error;
+  }
+}
+
 type Plain = Record<string, unknown>;
 type Where = Record<string, unknown>;
 type QueryArgs = {
@@ -351,7 +379,14 @@ async function buildFilter(model: ModelName, where: Where | undefined, session: 
     if (value === undefined) continue;
     if (key === "AND" || key === "OR" || key === "NOT") {
       const list = Array.isArray(value) ? value : [value];
-      const built = await Promise.all(list.map((entry) => buildFilter(model, entry as Where, session)));
+      // A MongoDB session cannot run operations concurrently. Relation filters
+      // inside a transaction must use that session one at a time.
+      const built: Where[] = [];
+      if (session) {
+        for (const entry of list) built.push(await buildFilter(model, entry as Where, session));
+      } else {
+        built.push(...(await Promise.all(list.map((entry) => buildFilter(model, entry as Where, null)))));
+      }
       if (key === "OR" && built.length === 0) parts.push({ _id: { $in: [] } });
       else if (key === "AND") parts.push({ $and: built.length ? built : [{}] });
       else if (key === "OR") parts.push({ $or: built });
@@ -929,10 +964,13 @@ export class MongoPrisma {
   get rateLimit() { return this.delegate("rateLimit"); }
   get privacyAuditEvent() { return this.delegate("privacyAuditEvent"); }
 
-  async $transaction<T>(input: ((tx: MongoPrisma) => Promise<T>) | Promise<unknown>[]): Promise<T> {
-    if (typeof input !== "function") return Promise.all(input) as Promise<T>;
+  async $transaction<T>(input: (tx: MongoPrisma) => Promise<T>): Promise<T> {
+    if (typeof input !== "function") {
+      throw new TypeError("Array-form transactions are not supported; use an async transaction callback");
+    }
     if (this.session) return input(this);
     await connectMongoDB();
+    await assertTransactionTopology();
     const session = await mongoose.startSession();
     try {
       let result!: T;
@@ -941,8 +979,9 @@ export class MongoPrisma {
       });
       return result;
     } catch (error) {
-      const message = error instanceof Error ? error.message : "";
-      if (/replica set|Transaction numbers are only allowed/i.test(message)) return input(new MongoPrisma(null));
+      if (unsupportedTransaction(error)) {
+        throw new TransactionUnavailableError("Database transactions are unavailable", { cause: error });
+      }
       throw error;
     } finally {
       await session.endSession();
