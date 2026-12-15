@@ -7,6 +7,7 @@ import {
 } from "@/lib/api/http";
 import { prisma } from "@/lib/db";
 import { describeError, securityLog } from "@/lib/security/log";
+import { recordingDeletionBlocksRestore } from "@/lib/privacy/recording-deletion";
 import { getTelephonyProvider, isTelephonyConfigured } from "@/lib/telephony";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -21,7 +22,7 @@ export async function GET(_request: Request, context: Ctx) {
       where: { id, businessId: business.id },
       select: { id: true, provider: true, providerCallId: true, recordingUrl: true },
     });
-    if (!call?.recordingUrl || !call.providerCallId) {
+    if (!call?.recordingUrl || !call.providerCallId || await recordingDeletionBlocksRestore(business.id, call.id)) {
       throw new ApiError(404, "Recording not found");
     }
     if (!isTelephonyConfigured()) {

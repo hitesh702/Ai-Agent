@@ -202,7 +202,9 @@ describe("application security over HTTP", () => {
       });
       statuses.push(res.status);
     }
-    assert.deepEqual(statuses, [409, 409, 409, 409, 409, 429]);
+    // The original registration already used one email slot. Spoofed
+    // X-Forwarded-For is not a client IP, so the per-email limit of 3 applies.
+    assert.deepEqual(statuses, [409, 409, 429, 429, 429, 429]);
   });
 
   it("CSRF: cross-site writes are blocked, same-origin writes work", async () => {

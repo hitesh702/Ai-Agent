@@ -1,0 +1,45 @@
+# Deployment checklist
+
+Do not deploy this working tree until the full Node 22.24.0 verification passes and the items below are done. Nothing in this session was deployed.
+
+## Before the build
+
+- [ ] Re-run unit, integration, security, typecheck, lint, production build, and both npm audits on isolated Node 22.24.0.
+- [ ] Confirm `MONGODB_URI` uses database name `smartcall_production`.
+- [ ] Confirm `AUTH_SECRET` and `SUPPRESSION_HMAC_SECRET` are set, at least 32 characters, and different.
+- [ ] Keep `SUPPRESSION_HMAC_PREVIOUS` until a planned rotation is finished. Do not drop a version that still has stored phone HMACs.
+- [ ] Leave `TRUSTED_PROXY_HOPS` empty until the host's `X-Forwarded-For` behavior is observed. Then set the hop count. Do not guess Render.
+- [ ] Set `CRON_SECRET` to at least 16 characters.
+- [ ] Point webhooks at `https://<host>` using `APP_URL`.
+
+## Database
+
+- [ ] Take a backup of the production database before the first boot of this build.
+- [ ] The new collection is `recording_deletions`.
+- [ ] The unique index is `recording_deletion_one_per_call` on `{ businessId: 1, callId: 1 }`.
+- [ ] The app builds that index on first use through Mongoose `init()`. No migration script was run.
+- [ ] Do not run the historical phone-suppression backfill against production from this repo state without a separate reviewed plan.
+
+## Scheduler
+
+These routes are not on an in-process timer. An external scheduler must call them with `x-cron-secret`:
+
+- [ ] `POST /api/campaigns/process`
+- [ ] `POST /api/followups/process`
+- [ ] `POST /api/privacy/opt-outs/reconcile`
+- [ ] `POST /api/privacy/recording-deletions/reconcile`
+
+Campaign and follow-up processing also run both reconcilers for the business they touch. That does not replace a scheduler for quiet tenants.
+
+## After deploy
+
+- [ ] Hit the health endpoint over HTTPS.
+- [ ] Confirm the app started and did not refuse the database name.
+- [ ] Send one signed test webhook only in a non-production provider project.
+- [ ] Watch logs for `provider.error` on `deleteCallArtifacts` and `reconcileRecordingDeletion`. Logs must not contain recording URLs.
+
+## Rollback
+
+- [ ] Redeploy the previous build.
+- [ ] Leave `recording_deletions` in place. Old code ignores it. Do not drop it if any row is not `COMPLETED`.
+- [ ] Restoring a database backup from before this build drops those rows. Provider deletes that were only recorded there would have to be reviewed by hand.

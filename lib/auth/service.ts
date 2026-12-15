@@ -72,6 +72,13 @@ export async function loginWithPassword(input: { email: string; password: string
   };
 }
 
+/** Per-email registration limit. An IP limit is added only for a trusted client IP. */
+export async function enforceRegistrationLimits(email: string, ip: string | null) {
+  const limits = [enforceRateLimit(RATE_LIMITS.registerByEmail, email)];
+  if (ip) limits.push(enforceRateLimit(RATE_LIMITS.register, ip));
+  await Promise.all(limits);
+}
+
 export async function registerAccount(input: {
   name: string;
   email: string;
@@ -79,8 +86,8 @@ export async function registerAccount(input: {
   businessName: string;
   ip: string | null;
 }) {
-  if (input.ip) await enforceRateLimit(RATE_LIMITS.register, input.ip);
   const email = input.email.trim().toLowerCase();
+  await enforceRegistrationLimits(email, input.ip);
 
   const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
   if (existing) {

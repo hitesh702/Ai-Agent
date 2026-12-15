@@ -3,6 +3,7 @@ import { businessHasFeature } from "@/lib/billing/entitlements";
 import { prisma } from "@/lib/db";
 import { enqueueOutboundCall } from "@/lib/calling/safe-queue";
 import { reconcilePendingOptOuts } from "@/lib/privacy/opt-out-request";
+import { reconcileRecordingDeletions } from "@/lib/privacy/recording-deletion";
 import { validateFollowUpForCalling } from "./validate";
 
 const BATCH_LIMIT = 20;
@@ -17,6 +18,7 @@ export async function processDueFollowUps(
   scope: { businessId?: string } = {},
 ) {
   await reconcilePendingOptOuts({ businessId: scope.businessId, now });
+  await reconcileRecordingDeletions({ businessId: scope.businessId, now });
   const tenant = scope.businessId ? { businessId: scope.businessId } : {};
   const due = await prisma.followUp.findMany({
     where: {

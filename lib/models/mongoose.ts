@@ -15,6 +15,7 @@ import type {
   OptOutRequest,
   PhoneSuppression,
   PrivacyAuditEvent,
+  RecordingDeletion,
   RateLimit,
   RazorpayWebhookEvent,
   Subscription,
@@ -395,6 +396,30 @@ phoneSuppressionSchema.index(
 );
 phoneSuppressionSchema.index({ businessId: 1, createdAt: 1 });
 
+const recordingDeletionSchema = documentSchema(
+  {
+    _id: stringId(),
+    businessId: { type: String, required: true },
+    callId: { type: String, required: true },
+    providerCallId: { type: String, default: null },
+    actorUserId: { type: String, default: null },
+    status: { type: String, required: true },
+    attempts: { type: Number, default: 0 },
+    nextAttemptAt: { type: Date, required: true },
+    lockedUntil: { type: Date, default: null },
+    lastError: { type: String, default: null },
+    requestedAt: { type: Date, required: true },
+    acceptedAt: { type: Date, default: null },
+    completedAt: { type: Date, default: null },
+  },
+  { collection: "recording_deletions", timestamps: false },
+);
+recordingDeletionSchema.index(
+  { businessId: 1, callId: 1 },
+  { unique: true, name: "recording_deletion_one_per_call" },
+);
+recordingDeletionSchema.index({ status: 1, nextAttemptAt: 1 });
+
 function model<T>(name: string, schema: Schema): mongoose.Model<T> {
   const existing = mongoose.models[name] as mongoose.Model<T> | undefined;
   if (existing) return existing;
@@ -419,6 +444,7 @@ export const RateLimitModel = model<RateLimit>("RateLimit", rateLimitSchema);
 export const PrivacyAuditEventModel = model<PrivacyAuditEvent>("PrivacyAuditEvent", privacyAuditEventSchema);
 export const OptOutRequestModel = model<OptOutRequest>("OptOutRequest", optOutRequestSchema);
 export const PhoneSuppressionModel = model<PhoneSuppression>("PhoneSuppression", phoneSuppressionSchema);
+export const RecordingDeletionModel = model<RecordingDeletion>("RecordingDeletion", recordingDeletionSchema);
 
 type MongoModel = mongoose.Model<Record<string, unknown>>;
 
@@ -441,6 +467,7 @@ export const MODEL_MAP = {
   privacyAuditEvent: PrivacyAuditEventModel,
   optOutRequest: OptOutRequestModel,
   phoneSuppression: PhoneSuppressionModel,
+  recordingDeletion: RecordingDeletionModel,
 } as unknown as Record<
   | "user"
   | "business"
@@ -459,7 +486,8 @@ export const MODEL_MAP = {
   | "rateLimit"
   | "privacyAuditEvent"
   | "optOutRequest"
-  | "phoneSuppression",
+  | "phoneSuppression"
+  | "recordingDeletion",
   MongoModel
 >;
 

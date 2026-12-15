@@ -281,6 +281,10 @@ export class VapiTelephonyProvider implements TelephonyProvider {
    * Vapi keeps recordings in private storage. GET /call/{id}/mono-recording with the
    * private API key answers with a 302 to a short-lived signed URL
    * (https://docs.vapi.ai/assistants/retrieve-call-artifacts).
+   * The API reference lists 404 as "Artifact not found". That means this mono
+   * artifact is absent. It does not, by itself, prove a delete completed, and it
+   * says nothing about stereo, video, logs, or packet captures.
+   * 401 and any other non-redirect status are thrown and must stay unresolved.
    */
   async getRecordingDownloadUrl(providerCallId: string): Promise<string | null> {
     const config = this.getConfig();
@@ -301,10 +305,16 @@ export class VapiTelephonyProvider implements TelephonyProvider {
   }
 
   /**
-   * Vapi exposes DELETE /call/{id}. A 2xx response is treated as confirmed;
-   * anything else is reported as not confirmed (local copies may still be cleared).
+   * DELETE /call/{id} with no `ids` body is Vapi's single-call delete.
+   * HTTP 2xx means that delete was accepted. It does not prove the recording
+   * file is already gone. Sending `ids` would start an asynchronous bulk job
+   * whose 2xx is only an acknowledgement, so this client never sends a body.
    */
-  async deleteCallArtifacts(providerCallId: string): Promise<{ confirmed: boolean }> {
+  async deleteCallArtifacts(providerCallId: string): Promise<{
+    confirmed: boolean;
+    accepted: boolean;
+    asynchronous: boolean;
+  }> {
     const config = this.getConfig();
     const response = await fetch(
       `https://api.vapi.ai/call/${encodeURIComponent(providerCallId)}`,
@@ -314,7 +324,9 @@ export class VapiTelephonyProvider implements TelephonyProvider {
         signal: AbortSignal.timeout(15_000),
       },
     );
-    return { confirmed: response.ok };
+    const body = (await response.json().catch(() => null)) as { ids?: unknown } | null;
+    const asynchronous = Array.isArray(body?.ids);
+    return { confirmed: false, accepted: response.ok && !asynchronous, asynchronous };
   }
 
   async fetchCall(providerCallId: string): Promise<ProviderCallSnapshot> {

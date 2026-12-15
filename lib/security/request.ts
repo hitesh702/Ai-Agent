@@ -4,18 +4,39 @@
  */
 
 /**
- * Client IP for rate limiting. Behind a reverse proxy / load balancer the first
- * `x-forwarded-for` entry is the client; the proxy must overwrite (not append to)
- * that header so a client cannot pick its own IP. See docs/security.md.
+ * Client IP for rate limiting.
  *
- * Returns null when no IP is known. Callers then skip IP-based limits instead of
- * putting every visitor into one shared bucket (which would let one attacker
- * lock everybody out).
+ * Forwarded headers are ignored unless `TRUSTED_PROXY_HOPS` is a positive
+ * integer. A client can otherwise send its own `X-Forwarded-For` and escape
+ * the IP bucket. With N trusted proxies that append (they do not replace) the
+ * header, the client is the address N hops from the right.
+ *
+ * Render's header behavior has not been verified. Leave the variable unset
+ * until that is confirmed. Unset means no IP is used, and IP limits are skipped.
+ * Per-account limits still apply.
  */
 export function getClientIp(headers: Headers): string | null {
-  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const ip = forwarded || headers.get("x-real-ip")?.trim();
-  return ip && ip.length <= 64 ? ip : null;
+  const hops = trustedProxyHops();
+  if (hops === 0) return null;
+  const forwarded = headers.get("x-forwarded-for");
+  if (forwarded) {
+    const parts = forwarded.split(",").map((part) => part.trim()).filter(Boolean);
+    return usableIp(parts[parts.length - hops]);
+  }
+  return usableIp(headers.get("x-real-ip"));
+}
+
+function trustedProxyHops(): number {
+  const raw = process.env.TRUSTED_PROXY_HOPS?.trim() ?? "";
+  if (!/^[1-9]\d*$/.test(raw)) return 0;
+  const hops = Number(raw);
+  return hops > 0 && hops <= 8 ? hops : 0;
+}
+
+function usableIp(value: string | null | undefined): string | null {
+  const ip = value?.trim() ?? "";
+  if (!ip || ip.length > 64 || /[\s,]/.test(ip)) return null;
+  return ip;
 }
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);

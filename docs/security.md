@@ -71,10 +71,19 @@ single-database (SQLite) deployment.
 Normal dashboard reads are not limited. Blocked requests get `429` with a
 `Retry-After` header. Automated campaign and follow-up calls are not throttled.
 
-**Production requirement:** run behind a reverse proxy or load balancer that
-**overwrites** `X-Forwarded-For` with the real client IP. Without a client IP the
-per-IP limits are skipped (so one attacker cannot lock everyone out); the
-per-email and per-business limits still apply. If CallAI moves to several
+**Production requirement:** forwarded client IPs are ignored until
+`TRUSTED_PROXY_HOPS` is set to the number of proxies that append
+`X-Forwarded-For`. The client address is then that many hops from the right.
+A caller-supplied first address is not used. Render's header behavior has not
+been verified, so leave the variable unset until it is. Without a client IP the
+per-IP limits are skipped (so one attacker cannot lock everyone out). Login,
+registration, contact, and forgot-password stay limited by email. Password
+reset and email verification are limited by a hash of that token. Those buckets
+are not shared across people. A shared global counter is not used: a low shared
+ceiling would let one client exhaust it and lock everyone else out, including
+valid provider webhooks. Until `TRUSTED_PROXY_HOPS` is set, new email addresses
+are not volume-capped. That is a launch blocker, not a reason to add a shared
+lockout. If CallAI moves to several
 servers with separate databases, move the counters to a shared store such as Redis.
 
 ## CSRF
@@ -215,7 +224,7 @@ outside the server, keep 30 days, and test a restore monthly.
 - [ ] `AUTH_SECRET` 32+ random characters, stored in the host's secret manager
 - [ ] `APP_URL` set to the public HTTPS URL
 - [ ] `CRON_SECRET` set if a scheduler calls the process endpoints
-- [ ] Reverse proxy overwrites `X-Forwarded-For`
+- [ ] Confirm how the host sets `X-Forwarded-For`, then set `TRUSTED_PROXY_HOPS`
 - [ ] Managed database with automated backups and a tested restore
 - [ ] Logs shipped and alerts on login failures, webhook rejections and 5xx
 - [ ] `npm audit` reviewed

@@ -11,7 +11,7 @@ import { setLeadConsent } from "@/lib/privacy/opt-out";
 import { assertPhoneChangeAllowed, preservePhoneSuppression } from "@/lib/privacy/phone-identity";
 import { hasBlockingSuppression } from "@/lib/privacy/opt-out-request";
 import { ConsentStatus } from "@prisma/client";
-import { withPrivateRecording } from "@/lib/calls/recording";
+import { presentCalls } from "@/lib/calls/recording";
 import { prisma } from "@/lib/db";
 import {
   cancelActiveFollowUpsForLead,
@@ -38,7 +38,7 @@ export async function GET(_request: Request, context: Ctx) {
       },
     });
     if (!lead) throw new ApiError(404, "Lead not found");
-    return jsonOk({ ...lead, calls: lead.calls.map(withPrivateRecording) });
+    return jsonOk({ ...lead, calls: await presentCalls(business.id, lead.calls) });
   } catch (error) {
     return handleApiError(error);
   }

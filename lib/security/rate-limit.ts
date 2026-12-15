@@ -25,7 +25,9 @@ export const RATE_LIMITS = {
   loginByIp: { name: "login-ip", limit: 20, windowMs: 15 * MINUTE },
   loginByEmail: { name: "login-email", limit: 10, windowMs: 15 * MINUTE },
   register: { name: "register-ip", limit: 5, windowMs: 60 * MINUTE },
+  registerByEmail: { name: "register-email", limit: 3, windowMs: 60 * MINUTE },
   contactByIp: { name: "contact-ip", limit: 5, windowMs: 60 * MINUTE },
+  contactByEmail: { name: "contact-email", limit: 3, windowMs: 60 * MINUTE },
 
   forgotPasswordByIp: {
   name: "forgot-password-ip",
@@ -38,6 +40,8 @@ export const RATE_LIMITS = {
     windowMs: 15 * MINUTE,
   },
   resetPasswordByIp: { name: "reset-password-ip", limit: 10, windowMs: 15 * MINUTE },
+  resetPasswordByToken: { name: "reset-password-token", limit: 5, windowMs: 15 * MINUTE },
+  verifyEmailByToken: { name: "verify-email-token", limit: 5, windowMs: 15 * MINUTE },
   startCall: { name: "call-start", limit: 30, windowMs: 10 * MINUTE },
   voiceTestByBusiness: { name: "voice-test-business", limit: 10, windowMs: 10 * MINUTE },
   voiceTestByIp: { name: "voice-test-ip", limit: 15, windowMs: 10 * MINUTE },

@@ -29,6 +29,30 @@ export type OptOutRequestRow = {
   lastErrorAt: Date | null;
 };
 
+export type RecordingDeletionRow = {
+  id: string;
+  businessId: string;
+  callId: string;
+  providerCallId: string | null;
+  actorUserId: string | null;
+  status: "REQUESTED" | "ACCEPTED" | "UNCERTAIN" | "FAILED" | "COMPLETED";
+  attempts: number;
+  nextAttemptAt: Date;
+  lockedUntil: Date | null;
+  lastError: string | null;
+  requestedAt: Date;
+  acceptedAt: Date | null;
+  completedAt: Date | null;
+};
+
+type RecordingDeletionDelegate = {
+  findFirst(args: { where: Record<string, unknown>; select?: Record<string, boolean> }): Promise<RecordingDeletionRow | null>;
+  findMany(args: { where: Record<string, unknown>; select?: Record<string, boolean>; orderBy?: Record<string, string>; take?: number }): Promise<RecordingDeletionRow[]>;
+  create(args: { data: Record<string, unknown> }): Promise<RecordingDeletionRow>;
+  update(args: { where: Record<string, unknown>; data: Record<string, unknown> }): Promise<RecordingDeletionRow>;
+  updateMany(args: { where: Record<string, unknown>; data: Record<string, unknown> }): Promise<{ count: number }>;
+};
+
 type PhoneSuppressionDelegate = {
   findFirst(args: { where: Record<string, unknown>; select?: Record<string, boolean> }): Promise<{ id: string; keyVersion?: number; phoneHmac?: string } | null>;
   findMany(args: { where: Record<string, unknown>; select?: Record<string, boolean>; take?: number }): Promise<Array<{ id: string; phoneHmac?: string; keyVersion?: number; businessId?: string }>>;
@@ -50,6 +74,7 @@ export type TransactionClient = Omit<PrismaClient, "$transaction"> & {
   readonly dbSession: ClientSession | null;
   readonly optOutRequest: OptOutRequestDelegate;
   readonly phoneSuppression: PhoneSuppressionDelegate;
+  readonly recordingDeletion: RecordingDeletionDelegate;
   $transaction<T>(fn: (tx: TransactionClient) => Promise<T>): Promise<T>;
 };
 

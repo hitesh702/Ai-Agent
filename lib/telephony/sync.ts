@@ -193,6 +193,10 @@ export async function applyProviderSnapshot(input: {
   if (recordingUrl) {
     const evidence = await getCallEvidence(existing.id);
     if (evidence && !evidence.recordingAuthorized) recordingUrl = undefined;
+    const { recordingDeletionBlocksRestore } = await import("@/lib/privacy/recording-deletion");
+    if (recordingUrl && await recordingDeletionBlocksRestore(existing.businessId, existing.id)) {
+      recordingUrl = undefined;
+    }
   }
   const startedAt = input.snapshot.startedAt
     ?? (status === CallStatus.IN_PROGRESS && !existing.startedAt ? new Date() : undefined);

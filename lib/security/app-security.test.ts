@@ -102,9 +102,21 @@ describe("CSRF and client IP", () => {
     assert.equal(isCrossSiteWrite(req("GET", { host: "localhost:3000", origin: "https://evil.example" })), false);
   });
 
-  it("reads the first forwarded IP, or none", () => {
-    assert.equal(getClientIp(new Headers({ "x-forwarded-for": "203.0.113.5, 10.0.0.1" })), "203.0.113.5");
+  it("ignores forwarded IPs unless a trusted proxy hop count is configured", () => {
+    const previous = process.env.TRUSTED_PROXY_HOPS;
+    delete process.env.TRUSTED_PROXY_HOPS;
+    assert.equal(getClientIp(new Headers({ "x-forwarded-for": "203.0.113.5, 10.0.0.1" })), null);
+    assert.equal(getClientIp(new Headers({ "x-real-ip": "203.0.113.5" })), null);
+    process.env.TRUSTED_PROXY_HOPS = "0";
+    assert.equal(getClientIp(new Headers({ "x-forwarded-for": "203.0.113.5" })), null);
+    process.env.TRUSTED_PROXY_HOPS = "1";
+    assert.equal(getClientIp(new Headers({ "x-forwarded-for": "203.0.113.5, 10.0.0.1" })), "10.0.0.1");
+    assert.equal(getClientIp(new Headers({ "x-real-ip": "203.0.113.9" })), "203.0.113.9");
+    process.env.TRUSTED_PROXY_HOPS = "2";
+    assert.equal(getClientIp(new Headers({ "x-forwarded-for": "198.51.100.4, 203.0.113.5, 10.0.0.1" })), "203.0.113.5");
     assert.equal(getClientIp(new Headers()), null);
+    if (previous === undefined) delete process.env.TRUSTED_PROXY_HOPS;
+    else process.env.TRUSTED_PROXY_HOPS = previous;
   });
 });
 
@@ -250,6 +262,44 @@ describe("static security checks", () => {
       if (!match) continue;
       const value = match[3].replace(/^"|"$/g, "");
       assert.ok(value === "" || /^replace-with/.test(value), `${match[1]} in .env.example must be empty or a placeholder`);
+    }
+  });
+});
+
+describe("proxy redirects", () => {
+  it("redirects to the configured app origin instead of a spoofed host", async () => {
+    const previous = process.env.APP_URL;
+    process.env.APP_URL = "https://app.example";
+    try {
+      const { NextRequest } = await import("next/server");
+      const { proxy } = await import("../../proxy");
+      const blocked = await proxy(new NextRequest("https://evil.example/dashboard", { headers: { host: "evil.example" } }));
+      assert.equal(blocked.status, 307);
+      const location = new URL(blocked.headers.get("location") ?? "");
+      assert.equal(location.origin, "https://app.example");
+      assert.equal(location.pathname, "/login");
+      assert.equal(location.searchParams.get("next"), "/dashboard");
+    } finally {
+      if (previous === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = previous;
+    }
+  });
+});
+
+describe("session expiry redirect", () => {
+  it("sends the browser to the configured app login path", async () => {
+    const previous = process.env.APP_URL;
+    process.env.APP_URL = "https://app.example";
+    try {
+      const { GET } = await import("@/app/api/auth/session-expired/route");
+      const response = await GET(
+        new Request("https://evil.example/api/auth/session-expired", { headers: { host: "evil.example" } }),
+      );
+      assert.equal(response.status, 303);
+      assert.equal(response.headers.get("location"), "https://app.example/login");
+    } finally {
+      if (previous === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = previous;
     }
   });
 });

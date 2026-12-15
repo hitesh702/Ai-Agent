@@ -6,6 +6,13 @@ import { securityLog } from "@/lib/security/log";
 const protectedPrefixes = ["/dashboard", "/onboarding", "/leads", "/calls", "/agents", "/knowledge", "/campaigns", "/appointments", "/analytics", "/settings", "/billing"];
 const authPages = ["/login", "/register"];
 
+/** Prefer the configured app origin so a spoofed Host cannot choose the redirect. */
+function redirectUrl(request: NextRequest, path: string): URL {
+  const configured = process.env.APP_URL?.trim().replace(/\/$/, "");
+  const base = configured && /^https?:\/\//i.test(configured) ? configured : request.nextUrl.origin;
+  return new URL(path, base);
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -26,13 +33,14 @@ export async function proxy(request: NextRequest) {
   const isAuthPage = authPages.some((p) => pathname.startsWith(p));
 
   if (isProtected && !session) {
-    const loginUrl = new URL("/login", request.url);
-    loginUrl.searchParams.set("next", pathname);
-    return NextResponse.redirect(loginUrl);
+    const next = pathname.startsWith("/") && !pathname.startsWith("//") ? pathname : "/dashboard";
+    const destination = redirectUrl(request, "/login");
+    destination.searchParams.set("next", next);
+    return NextResponse.redirect(destination);
   }
 
   if (isAuthPage && session) {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
+    return NextResponse.redirect(redirectUrl(request, "/dashboard"));
   }
 
   return NextResponse.next();

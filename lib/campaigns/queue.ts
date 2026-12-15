@@ -12,6 +12,7 @@ import { isWithinCallingWindow } from "@/lib/followups/schedule";
 import { INDIA_LEGAL_CALLING_WINDOW } from "@/lib/calling/compliance";
 import { callableLeadWhere } from "@/lib/privacy/contact";
 import { ensureOptOutRequestIndexes, reconcilePendingOptOuts } from "@/lib/privacy/opt-out-request";
+import { reconcileRecordingDeletions } from "@/lib/privacy/recording-deletion";
 import { campaignWindow, decideAfterCall } from "./rules";
 
 /** Wait this long for the end-of-call report before finalizing from the stored call. */
@@ -444,6 +445,7 @@ export async function processRunningCampaigns(
   options: QueueOptions = {},
 ) {
   await reconcilePendingOptOuts({ businessId: filter.businessId, now: options.now });
+  await reconcileRecordingDeletions({ businessId: filter.businessId, now: options.now });
   const campaigns = await prisma.campaign.findMany({
     where: { status: CampaignStatus.RUNNING, ...(filter.businessId ? { businessId: filter.businessId } : {}) },
     select: { id: true },

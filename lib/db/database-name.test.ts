@@ -57,6 +57,7 @@ describe("production database names", () => {
       "privacy_audit_events",
       "rate_limits",
       "razorpay_webhook_events",
+      "recording_deletions",
       "subscriptions",
       "users",
     ]);

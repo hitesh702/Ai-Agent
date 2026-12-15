@@ -158,6 +158,7 @@ const RELATIONS: Record<ModelName, Record<string, Relation>> = {
   privacyAuditEvent: {},
   optOutRequest: {},
   phoneSuppression: {},
+  recordingDeletion: {},
 };
 const COMPOUND_UNIQUE: Partial<Record<ModelName, string[][]>> = {
   call: [["provider", "providerCallId"]],
@@ -969,6 +970,7 @@ export class MongoPrisma {
   get privacyAuditEvent() { return this.delegate("privacyAuditEvent"); }
   get optOutRequest() { return this.delegate("optOutRequest"); }
   get phoneSuppression() { return this.delegate("phoneSuppression"); }
+  get recordingDeletion() { return this.delegate("recordingDeletion"); }
 
   async $transaction<T>(input: (tx: MongoPrisma) => Promise<T>): Promise<T> {
     if (typeof input !== "function") {

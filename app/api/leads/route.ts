@@ -5,7 +5,7 @@ import {
   requireApiBusiness,
 } from "@/lib/api/http";
 import { leadCreateSchema } from "@/lib/api/schemas";
-import { withPrivateRecording } from "@/lib/calls/recording";
+import { presentCalls } from "@/lib/calls/recording";
 import { withLeadCapacity } from "@/lib/billing/capacity";
 import { createBusinessLead } from "@/lib/leads/store";
 import { prisma } from "@/lib/db";
@@ -27,7 +27,10 @@ export async function GET() {
         },
       },
     });
-    return jsonOk(leads.map((lead) => ({ ...lead, calls: lead.calls.map(withPrivateRecording) })));
+    return jsonOk(await Promise.all(leads.map(async (lead) => ({
+      ...lead,
+      calls: await presentCalls(business.id, lead.calls),
+    }))));
   } catch (error) {
     return handleApiError(error);
   }

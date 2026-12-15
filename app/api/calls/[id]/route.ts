@@ -6,7 +6,7 @@ import {
   requireApiBusiness,
 } from "@/lib/api/http";
 import { getCallSummaryForBusiness } from "@/lib/ai/summarize-call";
-import { withPrivateRecording } from "@/lib/calls/recording";
+import { presentCalls } from "@/lib/calls/recording";
 import { prisma } from "@/lib/db";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -23,7 +23,8 @@ export async function GET(_request: Request, context: Ctx) {
     if (!call) throw new ApiError(404, "Call not found");
 
     const aiSummary = await getCallSummaryForBusiness(business.id, call.id);
-    return jsonOk({ ...withPrivateRecording(call), aiSummary });
+    const [visible] = await presentCalls(business.id, [call]);
+    return jsonOk({ ...visible, aiSummary });
   } catch (error) {
     return handleApiError(error);
   }

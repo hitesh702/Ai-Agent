@@ -239,6 +239,26 @@ export type RateLimit = {
   resetAt: Date;
 };
 
+export type RecordingDeletionStatus = "REQUESTED" | "ACCEPTED" | "UNCERTAIN" | "FAILED" | "COMPLETED";
+
+/** Identifier-only recording deletion. No URL, transcript, or customer details. */
+export type RecordingDeletion = {
+  id: string;
+  businessId: string;
+  callId: string;
+  providerCallId: string | null;
+  actorUserId: string | null;
+  status: RecordingDeletionStatus;
+  attempts: number;
+  nextAttemptAt: Date;
+  lockedUntil: Date | null;
+  lastError: string | null;
+  requestedAt: Date;
+  /** Set only after a single-call provider delete returns HTTP 2xx. */
+  acceptedAt: Date | null;
+  completedAt: Date | null;
+};
+
 export type PhoneSuppression = {
   id: string;
   businessId: string;
