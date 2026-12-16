@@ -224,6 +224,10 @@ describe("campaign lifecycle guards", () => {
     await assert.rejects(startCampaign(b.businessId, c.id, false), is(400));
 
     await startCampaign(b.businessId, c.id, true);
+    // startCampaign's first pass uses the wall clock. Before 09:00 IST that pass
+    // stops at the legal window and leaves the campaign RUNNING. Re-run at a
+    // fixed in-window time so the missing telephony config is what fails it.
+    await processCampaignQueue(c.id, { now: QUEUE_NOW });
     const after = await prisma.campaign.findUniqueOrThrow({ where: { id: c.id } });
     assert.equal(after.status, CampaignStatus.FAILED);
     assert.match(after.failureReason ?? "", /not configured/i);

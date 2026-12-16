@@ -2,6 +2,7 @@ import { AppointmentStatus, Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requirePlanFeature } from "@/lib/billing/entitlements";
 import { prisma } from "@/lib/db";
+import { AppointmentModel } from "@/lib/models/mongoose";
 import {
   localDateInTimeZone,
   zonedDateTimeToUtc,
@@ -370,6 +371,7 @@ export async function bookAppointment(
   rawInput: unknown,
   now = new Date(),
 ): Promise<BookingResult> {
+  await AppointmentModel.init();
   await requirePlanFeature(businessId, "appointments");
   const parsed = bookAppointmentSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -461,6 +463,9 @@ export async function bookAppointment(
         viaCall: Boolean(input.callId),
       });
     }
+    await import("@/lib/whatsapp/send")
+      .then((whatsapp) => whatsapp.notifyAppointmentBooked({ businessId, leadId: lead.id }))
+      .catch(() => undefined);
     return {
       ok: true,
       created,

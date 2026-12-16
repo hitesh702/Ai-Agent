@@ -315,6 +315,15 @@ export async function completeFollowUpForCall(input: {
         skipReason: null,
       },
     });
+    await import("@/lib/whatsapp/send")
+      .then((whatsapp) =>
+        whatsapp.notifyFollowUpCompleted({
+          businessId: followUp.businessId,
+          leadId: followUp.leadId,
+          followUpId: followUp.id,
+        }),
+      )
+      .catch(() => undefined);
     await prisma.lead.update({
       where: { id: followUp.leadId },
       data: { followUpRequired: false },

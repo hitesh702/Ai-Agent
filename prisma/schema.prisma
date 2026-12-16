@@ -416,6 +416,8 @@ model Subscription {
   status                 SubscriptionStatus @default(TRIALING)
   providerCustomerId     String?
   providerSubscriptionId String?
+  /// test or live. Missing values are treated as test so an old test subscription cannot become live.
+  paymentEnvironment     String             @default("test")
   currentPeriodStart     DateTime?
   currentPeriodEnd       DateTime?
   createdAt              DateTime           @default(now())

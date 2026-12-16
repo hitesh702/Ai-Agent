@@ -3,6 +3,7 @@
  * Next.js loads this file once when a server starts. The production build
  * phase is skipped so compiling does not require live secrets.
  */
+import { validateRazorpayKeys } from "@/lib/billing/razorpay/environment";
 import { databaseNameFromUri, productionStartupDatabaseError } from "@/lib/db/database-name";
 
 function requireSecret(name: string, minLength: number) {
@@ -26,11 +27,7 @@ export async function register() {
   requireSecret("CRON_SECRET", 16);
   requireSecret("RAZORPAY_WEBHOOK_SECRET", 8);
   requireSecret("RAZORPAY_KEY_SECRET", 8);
-
-  const razorpayKeyId = process.env.RAZORPAY_KEY_ID?.trim() ?? "";
-  if (razorpayKeyId && !razorpayKeyId.startsWith("rzp_test_")) {
-    throw new Error("RAZORPAY_KEY_ID must be a Razorpay Test Mode key in production");
-  }
+  validateRazorpayKeys();
 
   const appUrl = process.env.APP_URL?.trim() ?? "";
   if (!appUrl.startsWith("https://")) {

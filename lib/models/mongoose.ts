@@ -290,6 +290,7 @@ const subscriptionSchema = documentSchema(
 },
     providerCustomerId: { type: String, default: null, index: true },
     providerSubscriptionId: { type: String, default: null },
+    paymentEnvironment: { type: String, default: "test" },
     currentPeriodStart: { type: Date, default: null },
     currentPeriodEnd: { type: Date, default: null },
   },

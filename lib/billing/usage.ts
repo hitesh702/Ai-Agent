@@ -10,7 +10,9 @@
 import { Prisma, SubscriptionStatus, type Subscription } from "@prisma/client";
 import { ApiError, requireApiBusiness } from "@/lib/api/http";
 import { prisma, type DatabaseClient } from "@/lib/db";
+import { BillingUsageModel } from "@/lib/models/mongoose";
 import { localDateInTimeZone, zonedDateTimeToUtc } from "@/lib/followups/schedule";
+import { paymentEnvironment, storedPaymentEnvironment } from "@/lib/billing/razorpay/environment";
 import { periodMinutesFromSeconds } from "./minutes";
 import { getPlan, normalizePlanName, type PlanName } from "./plans";
 
@@ -137,12 +139,24 @@ export async function requireLeadCapacity(businessId: string, adding = 1, now = 
  * cancelled, and pending subscriptions are not entitled.
  */
 export function subscriptionIsEntitled(
-  subscription: { status: SubscriptionStatus; currentPeriodEnd: Date | null },
+  subscription: {
+    status: SubscriptionStatus;
+    currentPeriodEnd: Date | null;
+    paymentEnvironment?: string | null;
+  },
   now = new Date(),
 ): boolean {
   if (
     subscription.status !== SubscriptionStatus.ACTIVE &&
     subscription.status !== SubscriptionStatus.TRIALING
+  ) {
+    return false;
+  }
+  // A local trial is not a Razorpay payment. A paid row entitles this process
+  // only when it was created in the same test or live environment.
+  if (
+    subscription.status === SubscriptionStatus.ACTIVE &&
+    storedPaymentEnvironment(subscription.paymentEnvironment) !== paymentEnvironment()
   ) {
     return false;
   }
@@ -230,6 +244,7 @@ export async function getUsageForBusiness(
   const minutesUsed = periodMinutesFromSeconds(callSecondTotals._sum.duration ?? 0);
 
   try {
+    await BillingUsageModel.init();
     await db.billingUsage.upsert({
       where: {
         businessId_periodStart_periodEnd: { businessId: business.id, periodStart, periodEnd },

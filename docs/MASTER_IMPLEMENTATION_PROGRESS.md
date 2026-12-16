@@ -8,7 +8,20 @@ This session started from a clean tree. Changes below are uncommitted.
 
 ## Current phase
 
-Phase 2 is inspected against the existing credential and database code. Phases 3–13 keep the implementations already in the tree. The complete integration command must still be rerun on this source tree before any unique-test total is treated as final. Do not report 489/489 as verified.
+The committed baseline is `59f3f94`. This uncommitted tree passed a later full Node 22.24.0 suite: unit 187/187, integration 321/321, security 28/28 inside that 321. Unique tests are 187 + 321 = 508. Do not add the 28 again.
+
+## Remaining application gaps now implemented
+
+- Razorpay Live Mode is an explicit opt-in. `RAZORPAY_ENV` defaults to `test`. `live` requires an `rzp_live_` key id and `RAZORPAY_LIVE_STARTER_PLAN_ID` plus `RAZORPAY_LIVE_GROWTH_PLAN_ID`, different from the test plan ids. A live key still cannot boot while Live Mode is off. Subscriptions store `paymentEnvironment`. A test row cannot be activated by a live webhook, and a missing value is treated as test. Amount, currency, plan, subscription, and business checks are unchanged. Prices stay ₹599 and ₹1999.
+- Production phone-suppression backfill is `scripts/production-phone-suppression-backfill.ts`. It is dry-run by default, accepts only the database name `smartcall_production`, and writes only with `PHONE_SUPPRESSION_BACKUP_CONFIRMED=true` and `PHONE_SUPPRESSION_BACKFILL_CONFIRM=smartcall_production`. The disposable launcher guard was not changed. It was not run against Atlas.
+- `POST /api/privacy/retention/run` requires `x-cron-secret`. It does nothing destructive unless `RETENTION_JOB_ENABLED=true`. Passes are locked, batched, and resumed by cursor. Recording deletions are reconciled for the businesses in the pass. Privacy audit rows, phone suppressions, and recording-deletion rows are not deleted. Retention periods are not a legal policy.
+- `GET /api/ops/status` is cron-only and returns counts. `ALERT_WEBHOOK_URL` receives a short summary at most once every 15 minutes. `GET /api/monitoring` is unchanged.
+- WhatsApp uses the official Graph API and stays off unless `WHATSAPP_ENABLED=true` and the official credentials and template names are set. Consent, opt-out, tenant, duplicate, and hourly limits are enforced. No message was sent.
+- `GET /api/ops/preflight` reports unique indexes and duplicate counts. It does not drop or repair anything. Registration, appointment booking, and billing usage wait for their indexes before writing.
+
+## External blockers that remain
+
+Live Razorpay keys, a Vapi Indian number, SMTP, Render cron, `TRUSTED_PROXY_HOPS`, `APP_URL`, an Atlas backup, and approved WhatsApp templates are still owner setup. Configuration of `RAZORPAY_ENV=live` is now accepted by the application only when the key and live plan ids match. No live payment was made.
 
 ## Security limitations that remain
 
@@ -23,7 +36,7 @@ Phase 2 is inspected against the existing credential and database code. Phases 3
 Inspected. No production database was opened and no secret value was printed.
 
 - Production boot in `instrumentation.ts` requires `AUTH_SECRET` and `SUPPRESSION_HMAC_SECRET` of at least 32 characters, and they must differ. `APP_URL` must be `https://`. `MONGODB_URI` must name `smartcall_production`. Test and build database names are refused.
-- `RAZORPAY_KEY_ID`, when set, must start with `rzp_test_` at boot. A live key cannot start this build. Live billing stays blocked until that check is intentionally changed.
+- `RAZORPAY_ENV` defaults to test. A live key is refused unless `RAZORPAY_ENV=live`, and a test key is refused when Live Mode is on. Live plan ids are `RAZORPAY_LIVE_STARTER_PLAN_ID` and `RAZORPAY_LIVE_GROWTH_PLAN_ID`.
 - Phone-suppression backfill defaults to dry run. `disposableBackfillOwner` accepts only the disposable launcher's own loopback server. It was not run against any shared or production database.
 - Cancelled appointments store no `slotKey`. The unique sparse index then allows another booking of that time. Covered by the existing booking tests.
 - One active browser-voice session per business is the partial unique index `browser_voice_one_active`. Session creation waits for `init()` before insert.

@@ -215,6 +215,7 @@ export type Subscription = {
   status: SubscriptionStatus;
   providerCustomerId: string | null;
   providerSubscriptionId: string | null;
+  paymentEnvironment: string;
   currentPeriodStart: Date | null;
   currentPeriodEnd: Date | null;
   createdAt: Date;

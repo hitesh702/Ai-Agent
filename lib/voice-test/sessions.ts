@@ -75,7 +75,7 @@ browserVoiceTestSchema.index(
   },
 );
 
-const BrowserVoiceTestModel =
+export const BrowserVoiceTestModel =
   (mongoose.models.BrowserVoiceTest as mongoose.Model<SessionDoc>) ||
   mongoose.model<SessionDoc>("BrowserVoiceTest", browserVoiceTestSchema);
 

@@ -3,8 +3,12 @@ import { ApiError } from "@/lib/api/errors";
 import { prisma, type DatabaseClient } from "@/lib/db";
 import { logPrivacyAudit, writePrivacyAudit, type PrivacyAuditName } from "@/lib/privacy/audit";
 import { getDeploymentComplianceConfig } from "@/lib/privacy/config";
-import { phoneIdentityIsSuppressed } from "@/lib/privacy/phone-identity";
-import { readBlockingSuppression, requestDurableOptOut } from "@/lib/privacy/opt-out-request";
+import { ensurePhoneSuppressionIndexes, phoneIdentityIsSuppressed } from "@/lib/privacy/phone-identity";
+import {
+  ensureOptOutRequestIndexes,
+  readBlockingSuppression,
+  requestDurableOptOut,
+} from "@/lib/privacy/opt-out-request";
 
 type AuditEvent = {
   businessId: string;
@@ -99,6 +103,10 @@ export async function setLeadConsent(input: {
     resourceId: input.leadId,
   };
 
+  // The opt-out lookup runs inside the consent transaction. The unique index has
+  // to exist first; creating that collection from inside the transaction fails.
+  await ensureOptOutRequestIndexes();
+  await ensurePhoneSuppressionIndexes();
   const updated = await commitWithAudit(audit, async (tx) => {
     const lead = await tx.lead.findFirst({
       where: { id: input.leadId, businessId: input.businessId },

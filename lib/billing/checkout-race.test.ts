@@ -171,6 +171,7 @@ describe("checkout lock", () => {
           status: SubscriptionStatus.PENDING,
           providerSubscriptionId: row.providerSubscriptionId,
           providerCustomerId: row.providerCustomerId,
+          paymentEnvironment: row.paymentEnvironment,
         },
       }),
     });
@@ -244,5 +245,27 @@ describe("checkout lock", () => {
     const retry = await checkoutForBusiness({ businessId: fresh, plan: "STARTER", gateway: pay });
     assert.equal(calls, 1);
     assert.equal(retry.subscriptionId, `sub_uncertain_${suffix}`);
+  });
+
+  it("does not cancel a live subscription while this process is in test mode", async () => {
+    const fresh = await business("env");
+    const row = await prisma.subscription.create({
+      data: {
+        businessId: fresh,
+        plan: "STARTER",
+        status: SubscriptionStatus.ACTIVE,
+        providerSubscriptionId: `sub_live_${suffix}`,
+        paymentEnvironment: "live",
+      },
+    });
+    const pay = gateway();
+    await assert.rejects(
+      checkoutForBusiness({ businessId: fresh, plan: "STARTER", gateway: pay }),
+      (error: unknown) => error instanceof ApiError && error.status === 409,
+    );
+    const saved = await prisma.subscription.findUniqueOrThrow({ where: { id: row.id } });
+    assert.equal(saved.status, SubscriptionStatus.ACTIVE);
+    assert.equal(saved.paymentEnvironment, "live");
+    assert.equal(pay.created.length, 0);
   });
 });

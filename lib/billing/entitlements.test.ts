@@ -103,6 +103,26 @@ describe("feature entitlements", () => {
       status: SubscriptionStatus.ACTIVE,
       currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
     }, now), true);
+    const previous = process.env.RAZORPAY_ENV;
+    process.env.RAZORPAY_ENV = "test";
+    assert.equal(subscriptionIsEntitled({
+      status: SubscriptionStatus.ACTIVE,
+      currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+      paymentEnvironment: "live",
+    }, now), false);
+    process.env.RAZORPAY_ENV = "live";
+    assert.equal(subscriptionIsEntitled({
+      status: SubscriptionStatus.ACTIVE,
+      currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+      paymentEnvironment: "test",
+    }, now), false);
+    assert.equal(subscriptionIsEntitled({
+      status: SubscriptionStatus.TRIALING,
+      currentPeriodEnd: new Date("2027-01-01T00:00:00.000Z"),
+      paymentEnvironment: "test",
+    }, now), true);
+    if (previous === undefined) delete process.env.RAZORPAY_ENV;
+    else process.env.RAZORPAY_ENV = previous;
   });
 });
 

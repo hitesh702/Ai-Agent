@@ -26,6 +26,8 @@ export type RetentionRunResult = {
 export async function runRetentionJob(options: {
   businessId?: string;
   now?: Date;
+  /** Caps lead and call scans for one scheduled pass. Omit it for the existing full pass. */
+  limit?: number;
 } = {}): Promise<RetentionRunResult> {
   const now = options.now ?? new Date();
   const policy = getRetentionPolicy();
@@ -82,6 +84,7 @@ export async function runRetentionJob(options: {
         ],
       },
       select: { id: true },
+      ...(options.limit ? { take: options.limit } : {}),
     });
     if (calls.length) {
       const ids = calls.map((c) => c.id);
@@ -136,7 +139,7 @@ export async function runRetentionJob(options: {
         },
       },
       select: { id: true, businessId: true, phone: true, doNotCall: true },
-      take: 200,
+      take: options.limit ?? 200,
     });
 
     for (const lead of stale) {
@@ -182,12 +185,10 @@ export async function runRetentionJob(options: {
       where: { resetAt: { lt: logCutoff } },
     });
     result.logsDeleted = logs.count;
-    const auditWhere = options.businessId
-      ? { businessId: options.businessId, createdAt: { lt: logCutoff } }
-      : { createdAt: { lt: logCutoff } };
-    // opt_out_requests and phone_suppressions are not deleted here. Suppression has no expiry.
-    const audit = await prisma.privacyAuditEvent.deleteMany({ where: auditWhere });
-    result.auditDeleted = audit.count;
+    // Privacy audit rows, opt-out requests, phone suppressions, and recording
+    // deletion records are kept. A retention pass must not erase the proof that
+    // an opt-out or deletion was requested.
+    result.auditDeleted = 0;
   }
 
   if (options.businessId) {

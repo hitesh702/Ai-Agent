@@ -1,15 +1,13 @@
 
 import { NextRequest, NextResponse } from "next/server";
+import { ApiError } from "@/lib/api/http";
+import { paymentEnvironment } from "@/lib/billing/razorpay/environment";
+import { checkoutPlanId } from "@/lib/billing/razorpay/plan-id";
 import { createRazorpaySubscription } from "@/lib/billing/razorpay/subscription";
 import { getRazorpayKeyId } from "@/lib/billing/razorpay/client";
 
 // Server-side API only
 export const runtime = "nodejs";
-
-const PLAN_IDS: Record<string, string | undefined> = {
-  STARTER: process.env.RAZORPAY_STARTER_PLAN_ID,
-  GROWTH: process.env.RAZORPAY_GROWTH_PLAN_ID,
-};
 
 export async function POST(request: NextRequest) {
   try {
@@ -24,14 +22,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const planId = PLAN_IDS[plan];
-
-    if (!planId) {
-      return NextResponse.json(
-        { success: false, message: `Razorpay ${plan} plan ID is missing` },
-        { status: 500 }
-      );
-    }
+    const planId = checkoutPlanId(plan as "STARTER" | "GROWTH");
 
     const subscription = await createRazorpaySubscription({
       planId,
@@ -41,6 +32,7 @@ export async function POST(request: NextRequest) {
       notes: {
         product: "Smartcall",
         plan,
+        environment: paymentEnvironment(),
       },
     });
 
@@ -50,11 +42,10 @@ export async function POST(request: NextRequest) {
       keyId: getRazorpayKeyId(),
     });
   } catch (error) {
-    console.error("Razorpay checkout error:", error);
-
-    return NextResponse.json(
-      { success: false, message: "Unable to create subscription" },
-      { status: 500 }
-    );
+    const message =
+      error instanceof ApiError || (error instanceof Error && /^(Razorpay|RAZORPAY_)/.test(error.message))
+        ? error.message
+        : "Unable to create subscription";
+    return NextResponse.json({ success: false, message }, { status: error instanceof ApiError ? error.status : 500 });
   }
 }

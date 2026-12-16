@@ -28,6 +28,9 @@ These routes are not on an in-process timer. An external scheduler must call the
 - [ ] `POST /api/followups/process`
 - [ ] `POST /api/privacy/opt-outs/reconcile`
 - [ ] `POST /api/privacy/recording-deletions/reconcile`
+- [ ] `POST /api/privacy/retention/run` only after `RETENTION_JOB_ENABLED=true` and a written retention decision. Until then the route returns skipped.
+- [ ] `GET /api/ops/status` with `x-cron-secret` for counts. Leave `GET /api/monitoring` as the public health check.
+- [ ] `GET /api/ops/preflight` and review any `manual_review` row. Do not drop indexes from that report.
 
 Campaign and follow-up processing also run both reconcilers for the business they touch. That does not replace a scheduler for quiet tenants.
 
@@ -40,6 +43,8 @@ Campaign and follow-up processing also run both reconcilers for the business the
 
 ## Rollback
 
-- [ ] Redeploy the previous build.
+- [ ] Do not roll back to a build that skips phone suppression, consent, or recording-deletion checks.
+- [ ] Redeploy the previous build only when that build still enforces those checks. A build that rejects `rzp_live_` will not boot if `RAZORPAY_ENV=live` is left set with a live key. Switch the key and `RAZORPAY_ENV` together.
+- [ ] Leave `paymentEnvironment` on existing subscription rows. Missing values mean test.
 - [ ] Leave `recording_deletions` in place. Old code ignores it. Do not drop it if any row is not `COMPLETED`.
 - [ ] Restoring a database backup from before this build drops those rows. Provider deletes that were only recorded there would have to be reviewed by hand.

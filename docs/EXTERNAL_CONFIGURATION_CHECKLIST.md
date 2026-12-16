@@ -15,7 +15,11 @@ Values below are names only. Do not paste live secrets into the repo, logs, or t
 | `VAPI_API_KEY` | Vapi API. | Required for real calls. Not used by tests. |
 | `VAPI_PHONE_NUMBER_ID` | Outbound number. | Required for real calls. Indian mobile calling is not assumed. |
 | Vapi webhook secret / per-call token | Webhook authentication. | Must stay enforced. |
-| Razorpay key id, key secret, webhook secret, plan ids | Subscriptions. | Test mode and live mode are separate. Not exercised with real payments. |
+| `RAZORPAY_ENV` | `test` (default) or `live`. | Required before choosing a mode. Live also needs `RAZORPAY_LIVE_STARTER_PLAN_ID` and `RAZORPAY_LIVE_GROWTH_PLAN_ID`. |
+| Razorpay key id, key secret, webhook secret, plan ids | Subscriptions. | Test and live values must not be mixed. Not exercised with real payments. |
+| `RETENTION_JOB_ENABLED` | Must be exactly `true` before the retention route deletes data. | Optional until a legal retention policy is approved. |
+| `ALERT_WEBHOOK_URL` | Optional alert destination. | Not a public health check. |
+| `WHATSAPP_ENABLED` and `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, `WHATSAPP_TEMPLATE_FOLLOWUP`, `WHATSAPP_TEMPLATE_APPOINTMENT` | Official WhatsApp. | Leave disabled until templates are approved. |
 | SMTP host, user, password, from address | Email. | Failures must not block the main request. Not sent for real in tests. |
 | `OPENAI_API_KEY` | Summaries, if that path is enabled. | Confirm before promising summaries. |
 

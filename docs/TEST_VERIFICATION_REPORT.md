@@ -2,7 +2,27 @@
 
 Date: 2026-12-15. System Node remained v24.18.0. Tests used the disposable MongoDB launcher, not the shared mongod on port 27017 and not Atlas.
 
-## Measured this session
+## Final Node 22.24.0 suite on this tree
+
+Official `node-v22.24.0-darwin-x64` SHA-256 `c31d8e8e0312aa534472f9bbc08745cc00df11ec32038a29a52c34a486478741` matched. `process.execPath` was the extracted binary. System Node stayed v24.18.0.
+
+| Check | Result | Exit |
+|---|---|---|
+| `npm ci` | 447 packages, 0 vulnerabilities | 0 |
+| `npm test` | 187/187 | 0 |
+| `npm run test:integration` | 321/321 | 0 |
+| `npm run test:security` | 28/28, already inside the 321 | 0 |
+| Prisma validate and generate | pass | 0 |
+| `next typegen`, `tsc --noEmit`, eslint | pass | 0 |
+| `npm run build` | webpack production build, 100 route rows | 0 |
+| `npm audit` and `npm audit --omit=dev` | 0 vulnerabilities | 0 |
+| `git diff --check` | clean | 0 |
+
+Unique tests are 187 + 321 = 508. An earlier run of this same tree failed typecheck because an appointment status update referenced an undefined lead and the recording-deletion delegate had no `count`. Those two defects were fixed and this suite was run again on the corrected tree. No real payment, call, email, or WhatsApp message was made.
+
+## Previous tree
+
+## Measured on the previous tree
 
 | Suite | Tests | Exit |
 |---|---|---|

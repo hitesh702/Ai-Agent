@@ -1,6 +1,6 @@
 # Production readiness
 
-This report covers the uncommitted work on `fix/security-dependencies` after `dc2df42`. It does not replace the earlier baseline. The full suite has not been re-run on this tree.
+This report covers the uncommitted work on `fix/security-dependencies`. The automated Node 22.24.0 suite on this code passed. Production launch is still blocked by owner configuration.
 
 ## What changed
 
@@ -13,13 +13,13 @@ Rate limits no longer trust a client-supplied forwarded IP. Set `TRUSTED_PROXY_H
 | Area | Verdict | Why |
 |---|---|---|
 | Local development of the previous baseline | PASS | 467 unique tests, Node 22.24.0, build 75 pages, zero advisories. That run predates this diff. |
-| This working tree | NOT VERIFIED | Targeted tests passed. The full suite did not run. |
+| This working tree, automated checks | PASS | Node 22.24.0: unit 187/187, integration 321/321 exit 0, security 28/28 inside the 321, typegen, tsc, eslint, production build, and both audits exit 0. Unique tests are 508. |
 | Browser voice demonstration | NOT VERIFIED | Unchanged this session. Last full run had passed the voice integration file. |
 | Real outbound calling | BLOCKED | No live Vapi call was placed. Indian number provisioning is not verified. |
 | Razorpay Test Mode | NOT VERIFIED | Not exercised this session. Do not activate a plan from the browser return alone. |
-| Razorpay Live Mode | BLOCKED | No live payment and no account change. |
+| Razorpay Live Mode | BLOCKED | The application can boot with `RAZORPAY_ENV=live` and a matching live key and plan ids. No live payment was made, and a test subscription cannot be activated as live. |
 | Email delivery | NOT VERIFIED | SMTP was not used to send mail. |
-| WhatsApp delivery | BLOCKED | No official sender was implemented or verified this session. |
+| WhatsApp delivery | BLOCKED | Official Cloud API code is present and disabled by default. No WhatsApp account or approved template was used, and no message was sent. |
 | Security readiness | FAIL | Recording deletion and forwarded-IP handling are in place. A full route audit (Phase 1.4) was not done. Cron hosting and proxy hops are still open. |
 | Production deployment | FAIL | Full verification of this tree is outstanding. Backup, hop count, secrets, and schedulers are operator steps. |
 | Pilot onboarding | BLOCKED | Depends on deployment, calling, billing, and email. |

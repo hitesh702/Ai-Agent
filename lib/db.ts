@@ -48,6 +48,7 @@ export type RecordingDeletionRow = {
 type RecordingDeletionDelegate = {
   findFirst(args: { where: Record<string, unknown>; select?: Record<string, boolean> }): Promise<RecordingDeletionRow | null>;
   findMany(args: { where: Record<string, unknown>; select?: Record<string, boolean>; orderBy?: Record<string, string>; take?: number }): Promise<RecordingDeletionRow[]>;
+  count(args: { where: Record<string, unknown> }): Promise<number>;
   create(args: { data: Record<string, unknown> }): Promise<RecordingDeletionRow>;
   update(args: { where: Record<string, unknown>; data: Record<string, unknown> }): Promise<RecordingDeletionRow>;
   updateMany(args: { where: Record<string, unknown>; data: Record<string, unknown> }): Promise<{ count: number }>;

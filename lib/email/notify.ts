@@ -1,4 +1,5 @@
 import { sendEmail } from "@/lib/email/resend";
+import { noteOperationalSignal } from "@/lib/ops/signals";
 import { securityLog } from "@/lib/security/log";
 
 /** Public mailbox named on the site. The SMTP From header is EMAIL_FROM, which should be this mailbox. */
@@ -30,6 +31,7 @@ export async function deliverEmail(input: {
       kind: input.kind,
       error: error instanceof Error ? error.name : "error",
     });
+    await noteOperationalSignal("smtp");
     return "skipped";
   }
 }

@@ -7,6 +7,7 @@ import { ApiError } from "@/lib/api/errors";
 import { getDummyPasswordHash, hashPassword, verifyPassword } from "@/lib/auth/password";
 import { clearSessionCookie, getSession, setSessionCookie } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
+import { UserModel } from "@/lib/models/mongoose";
 import { sendNewAccountEmails } from "@/lib/auth/email-verification";
 import { securityLog } from "@/lib/security/log";
 import { consumeRateLimit, enforceRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
@@ -87,6 +88,7 @@ export async function registerAccount(input: {
   ip: string | null;
 }) {
   const email = input.email.trim().toLowerCase();
+  await UserModel.init();
   await enforceRegistrationLimits(email, input.ip);
 
   const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
