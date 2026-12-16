@@ -8,13 +8,20 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      # Prisma Client generation reads this URL from the schema. It is a local
+      # unused SQLite file, not the MongoDB runtime database and not production.
+      DATABASE_URL: file:./prisma/ci-unused.sqlite
+      NEXT_TELEMETRY_DISABLED: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22.24.0
           cache: npm
       - run: npm ci
+      - name: Generate Prisma Client
+        run: npx prisma generate
       - run: npm run lint
       - run: npx next typegen
       - run: NODE_OPTIONS='--max-old-space-size=2048' npx tsc --noEmit --pretty false --incremental false
@@ -35,12 +42,8 @@ jobs:
           "$RUNNER_TEMP/${name}/bin/mongod" --version
       - name: Disposable integration tests
         run: npm run test:integration
-        env:
-          NEXT_TELEMETRY_DISABLED: "1"
       - name: Disposable security tests
         run: npm run test:security
-        env:
-          NEXT_TELEMETRY_DISABLED: "1"
       - name: Production build
         run: npm run build
         env:
