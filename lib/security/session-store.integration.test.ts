@@ -1,3 +1,4 @@
+import "@/lib/testing/require-launcher";
 /**
  * Session revocation and rate-limit counters need the isolated test database.
  * `npm test` does not run this file. `npm run test:integration` does, and

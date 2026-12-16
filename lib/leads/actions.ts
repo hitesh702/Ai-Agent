@@ -2,10 +2,10 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { prisma } from "@/lib/db";
 import { requireOwnedBusiness } from "@/lib/workspace";
 import { ApiError } from "@/lib/api/http";
 import { withLeadCapacity } from "@/lib/billing/capacity";
+import { createBusinessLead } from "@/lib/leads/store";
 
 export type LeadActionState = {
   error?: string;
@@ -50,13 +50,10 @@ export async function createLeadAction(
   const { email, ...rest } = parsed.data;
 
   try {
-    await withLeadCapacity(business.id, 1, () => prisma.lead.create({
-      data: {
-        ...rest,
-        email: email || null,
-        businessId: business.id,
-        status: "NEW",
-      },
+    await withLeadCapacity(business.id, 1, () => createBusinessLead({
+      ...rest,
+      email: email || null,
+      businessId: business.id,
     }));
   } catch (error) {
     if (error instanceof ApiError) return { error: error.message };

@@ -1,18 +1,18 @@
+import "@/lib/testing/require-launcher";
 /**
  * Phase 23 security tests over real HTTP.
  * Tenant isolation (Business A vs Business B) is in tenant-isolation.test.ts.
  *
- * Needs the app running:   npm run dev
- * Then run:                npm run test:security
+ * Run with npm run test:security against the launcher-owned HTTP server.
  */
-import "dotenv/config";
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { CallStatus, SubscriptionStatus } from "@prisma/client";
 import { prisma } from "../../lib/db";
 import { CALL_WEBHOOK_TOKEN_HEADER, callWebhookToken } from "../../lib/telephony/webhook-auth";
 
-const BASE = (process.env.TEST_BASE_URL || "http://localhost:3000").replace(/\/$/, "");
+const BASE = process.env.TEST_BASE_URL;
+if (!BASE) throw new Error("Missing isolated HTTP server");
 const run = Date.now();
 const PASSWORD = "Passw0rd!234";
 const REQUEST_TIMEOUT_MS = 120_000;
@@ -95,7 +95,7 @@ describe("application security over HTTP", () => {
     try {
       await fetch(`${BASE}/login`, { redirect: "manual", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
     } catch {
-      throw new Error(`The app is not reachable at ${BASE}. Start it with "npm run dev" first.`);
+      throw new Error(`The app is not reachable at ${BASE}.`);
     }
     owner = await register("owner");
     await grantActiveSubscription(owner.businessId);
@@ -202,7 +202,9 @@ describe("application security over HTTP", () => {
       });
       statuses.push(res.status);
     }
-    assert.deepEqual(statuses, [409, 409, 409, 409, 409, 429]);
+    // The original registration already used one email slot. Spoofed
+    // X-Forwarded-For is not a client IP, so the per-email limit of 3 applies.
+    assert.deepEqual(statuses, [409, 409, 429, 429, 429, 429]);
   });
 
   it("CSRF: cross-site writes are blocked, same-origin writes work", async () => {
@@ -244,7 +246,7 @@ describe("application security over HTTP", () => {
     const secrets = ["AUTH_SECRET", "VAPI_API_KEY", "OPENAI_API_KEY", "CRON_SECRET", "DATABASE_URL", "VAPI_PHONE_NUMBER_ID"]
       .map((name) => [name, process.env[name]?.trim()] as const)
       .filter((entry): entry is readonly [string, string] => Boolean(entry[1] && entry[1].length >= 8));
-    assert.ok(secrets.some(([name]) => name === "AUTH_SECRET"), "AUTH_SECRET must be in .env");
+    assert.ok(secrets.some(([name]) => name === "AUTH_SECRET"), "The launcher must set AUTH_SECRET");
 
     const pages = [];
     for (const path of ["/api/business", "/api/leads", "/api/calls", "/api/agents", "/api/billing/usage", "/api/billing/plans", "/api/knowledge"]) {

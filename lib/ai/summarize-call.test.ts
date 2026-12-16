@@ -1,6 +1,7 @@
+import "@/lib/testing/require-launcher";
 /**
  * AI call summary tests. The LLM is always mocked — no real AI requests.
- * Run: npx tsx --test lib/ai/summarize-call.test.ts
+ * Run with npm run test:integration
  */
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";

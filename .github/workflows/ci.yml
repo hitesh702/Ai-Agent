@@ -6,21 +6,50 @@ on:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      # Prisma Client generation reads this URL from the schema. It is a local
+      # unused SQLite file, not the MongoDB runtime database and not production.
+      DATABASE_URL: file:./prisma/ci-unused.sqlite
+      NEXT_TELEMETRY_DISABLED: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 22.24.0
           cache: npm
       - run: npm ci
+      - name: Generate Prisma Client
+        run: npx prisma generate
       - run: npm run lint
+      - run: npx next typegen
       - run: NODE_OPTIONS='--max-old-space-size=2048' npx tsc --noEmit --pretty false --incremental false
       - run: npm test
+      - name: Install disposable MongoDB
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lsof ca-certificates curl
+          version=8.0.15
+          name="mongodb-linux-x86_64-ubuntu2404-${version}"
+          curl -fsSL "https://fastdl.mongodb.org/linux/${name}.tgz" -o "$RUNNER_TEMP/${name}.tgz"
+          curl -fsSL "https://fastdl.mongodb.org/linux/${name}.tgz.sha256" -o "$RUNNER_TEMP/${name}.tgz.sha256"
+          # The official checksum names the archive. Check it before extraction.
+          (cd "$RUNNER_TEMP" && sha256sum -c "${name}.tgz.sha256")
+          tar -xzf "$RUNNER_TEMP/${name}.tgz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/${name}/bin" >> "$GITHUB_PATH"
+          rm -f "$RUNNER_TEMP/${name}.tgz" "$RUNNER_TEMP/${name}.tgz.sha256"
+          "$RUNNER_TEMP/${name}/bin/mongod" --version
+      - name: Disposable integration tests
+        run: npm run test:integration
+      - name: Disposable security tests
+        run: npm run test:security
       - name: Production build
         run: npm run build
         env:
           # Placeholders only. Port 9 is unreachable. The name is the fresh production
           # database so a production boot check can see it. This does not create it.
           AUTH_SECRET: ci-placeholder-not-a-real-secret-32
+          SUPPRESSION_HMAC_SECRET: ci-suppression-placeholder-not-auth-secret
+          SUPPRESSION_HMAC_VERSION: "1"
           MONGODB_URI: mongodb://127.0.0.1:9/smartcall_production

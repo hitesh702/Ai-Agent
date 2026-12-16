@@ -1,6 +1,7 @@
+import "@/lib/testing/require-launcher";
 /**
- * Integration-style follow-up engine tests against the local SQLite DB.
- * Run: npx tsx --test lib/followups/engine.test.ts
+ * Integration-style follow-up engine tests against the disposable MongoDB.
+ * Run with npm run test:integration
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -352,6 +353,9 @@ describe("follow-up engine", () => {
         name: "Converted",
         phone: "9876500003",
         status: LeadStatus.CONVERTED,
+        consentStatus: "GRANTED",
+        consentAt: new Date("2026-01-01T00:00:00.000Z"),
+        consentVersion: "v1",
       },
     });
     const job = await createFollowUpJob({

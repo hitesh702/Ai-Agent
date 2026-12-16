@@ -1,4 +1,4 @@
-import { recordingPath } from "@/lib/calls/recording";
+import { recordingPath } from "@/lib/calls/recording-path";
 import type {
   AiSummary,
   CallHistoryItem,

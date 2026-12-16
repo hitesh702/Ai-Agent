@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { databaseNameFromUri } from "@/lib/testing/isolated-mongo";
 import { MODEL_MAP } from "@/lib/models/mongoose";
-import { PRODUCTION_DATABASE_NAME, productionDatabaseRefusal, productionStartupDatabaseError } from "./database-name";
+import { databaseNameFromUri, PRODUCTION_DATABASE_NAME, productionDatabaseRefusal, productionStartupDatabaseError } from "./database-name";
 
 describe("production database names", () => {
   it("rejects the local, test, and build names without connecting", () => {
@@ -53,9 +52,12 @@ describe("production database names", () => {
       "campaigns",
       "follow_ups",
       "leads",
+      "opt_out_requests",
+      "phone_suppressions",
       "privacy_audit_events",
       "rate_limits",
       "razorpay_webhook_events",
+      "recording_deletions",
       "subscriptions",
       "users",
     ]);

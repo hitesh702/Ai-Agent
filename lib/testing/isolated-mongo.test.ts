@@ -1,42 +1,39 @@
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { assertIsolatedTestDatabase, databaseNameFromUri } from "./isolated-mongo";
+import { it } from "node:test";
+import type { Connection } from "mongoose";
+import { configuration, validateRequest, validateServer, verifyConnection, assertIsolatedTestDatabase } from "./isolated-mongo";
 
-const saved = {
-  TEST_MONGODB_URI: process.env.TEST_MONGODB_URI,
-  MONGODB_URI: process.env.MONGODB_URI,
-};
+const run = "a".repeat(24);
+const owner = { run, port: 49991, worker: 1, pid: 123, directory: "/tmp/smartcall-" + run };
+const { uri, name, host, set } = configuration(owner);
 
-afterEach(() => {
-  if (saved.TEST_MONGODB_URI === undefined) delete process.env.TEST_MONGODB_URI;
-  else process.env.TEST_MONGODB_URI = saved.TEST_MONGODB_URI;
-  if (saved.MONGODB_URI === undefined) delete process.env.MONGODB_URI;
-  else process.env.MONGODB_URI = saved.MONGODB_URI;
+it("accepts only the assigned worker and exact canonical loopback URI", () => {
+  assert.equal(validateRequest(owner, uri, uri).name, name);
+  for (const value of [
+    undefined, "", "invalid", uri + "#", uri + "&dbName=other", uri.replace("mongodb:", "mongodb+srv:"),
+    uri.replace("127.0.0.1", "example.org"), uri.replace(host, "user:pass@" + host),
+    uri.replace("49991", "27017"), uri.replace(set, "rs0"), uri.replace(name, name + "/%ZZ"),
+    ...["callai", "CallAI", "%63allai", "smartcall_production", "SmartCall_Production",
+      "smartcall%5Fproduction", "%2573martcall_production", "other", "", name + "2",
+      "../" + name].map(db => uri.replace(name, db)),
+  ]) {
+    assert.throws(() => validateRequest(owner, value, uri));
+    assert.throws(() => validateRequest(owner, uri, value));
+  }
+  assert.throws(() => configuration({ ...owner, run: "callai" }));
 });
 
-describe("isolated test database guard", () => {
-  it("reads the database name and ignores the query string", () => {
-    assert.equal(
-      databaseNameFromUri("mongodb://127.0.0.1:27991/callai_stage2_test?replicaSet=rs0"),
-      "callai_stage2_test",
-    );
-  });
+it("refuses a different server, directory, primary or replica set", () => {
+  const hello = { setName: set, me: host, primary: host, isWritablePrimary: true, hosts: [host] };
+  validateServer(owner, owner.pid, owner.directory, hello);
+  assert.throws(() => validateServer(owner, 999, owner.directory, hello));
+  assert.throws(() => validateServer(owner, owner.pid, "/tmp", hello));
+  for (const change of [{ setName: "rs0" }, { primary: "other" }, { hosts: [host, "other"] }]) {
+    assert.throws(() => validateServer(owner, owner.pid, owner.directory, { ...hello, ...change }));
+  }
+});
 
-  it("rejects a missing URI and any database named callai", () => {
-    delete process.env.TEST_MONGODB_URI;
-    assert.throws(() => assertIsolatedTestDatabase(), /TEST_MONGODB_URI is unset/);
-
-    process.env.TEST_MONGODB_URI = "mongodb://127.0.0.1:27991/callai";
-    assert.throws(() => assertIsolatedTestDatabase(), /callai/);
-    process.env.TEST_MONGODB_URI = "mongodb://127.0.0.1:27991/CallAI";
-    assert.throws(() => assertIsolatedTestDatabase(), /CallAI/);
-  });
-
-  it("points MONGODB_URI at the dedicated test database", () => {
-    process.env.MONGODB_URI = "mongodb://127.0.0.1:27017/callai";
-    process.env.TEST_MONGODB_URI = "mongodb://127.0.0.1:27991/callai_stage2_test";
-    const checked = assertIsolatedTestDatabase();
-    assert.equal(checked.name, "callai_stage2_test");
-    assert.equal(process.env.MONGODB_URI, "mongodb://127.0.0.1:27991/callai_stage2_test");
-  });
+it("blocks direct execution and unowned cleanup before touching a connection", async () => {
+  assert.throws(assertIsolatedTestDatabase, /isolation/);
+  await assert.rejects(verifyConnection({} as Connection), /isolation/);
 });

@@ -1,15 +1,17 @@
 
 import mongoose from "mongoose";
-import { productionStartupDatabaseError } from "@/lib/db/database-name";
-import { assertIsolatedTestDatabase, databaseNameFromUri } from "@/lib/testing/isolated-mongo";
+import { databaseNameFromUri, productionStartupDatabaseError } from "@/lib/db/database-name";
 
 const globalForMongoose = globalThis as typeof globalThis & {
   mongoosePromise?: Promise<typeof mongoose>;
 };
 
 export async function connectMongoDB() {
-  if (process.env.NODE_TEST_CONTEXT) {
-    assertIsolatedTestDatabase();
+  if (process.env.NODE_TEST_CONTEXT || process.env.NODE_ENV === "test" || process.env.SMARTCALL_WORKER) {
+    if (globalForMongoose.mongoosePromise) throw new Error("Unexpected cached MongoDB connection");
+    const { verifyConnection } = await import("@/lib/testing/isolated-mongo");
+    await verifyConnection(mongoose.connection);
+    return mongoose;
   }
 
   if (!process.env.MONGODB_URI) {

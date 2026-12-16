@@ -1,10 +1,17 @@
 import { SubscriptionStatus, type PrismaClient } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { decideBillingPeriod } from "@/lib/billing/razorpay/billing-period";
+import {
+  paymentEnvironment,
+  planIdBelongsToOtherEnvironment,
+  planIdFor,
+  storedPaymentEnvironment,
+} from "@/lib/billing/razorpay/environment";
 import { billingEventEffect } from "@/lib/billing/razorpay/event-effect";
 import { assessRazorpayConfirmation } from "@/lib/billing/razorpay/verification";
 import { getPlan, normalizePlanName } from "@/lib/billing/plans";
 import { deliverEmail } from "@/lib/email/notify";
+import { noteOperationalSignal } from "@/lib/ops/signals";
 import { paymentConfirmationEmail, subscriptionStatusEmail } from "@/lib/email/templates";
 import { prisma } from "@/lib/db";
 import { describeError, securityLog } from "@/lib/security/log";
@@ -78,13 +85,8 @@ function amountPaise(payment: Record<string, unknown> | null): number | null {
 
 function expectedPlanId(plan: string): string | null {
   const name = normalizePlanName(plan);
-  const configured =
-    name === "STARTER"
-      ? process.env.RAZORPAY_STARTER_PLAN_ID
-      : name === "GROWTH"
-        ? process.env.RAZORPAY_GROWTH_PLAN_ID
-        : undefined;
-  return configured?.trim() || null;
+  if (name !== "STARTER" && name !== "GROWTH") return null;
+  return planIdFor(name);
 }
 
 class WebhookConfigError extends Error {
@@ -98,7 +100,7 @@ class WebhookConfigError extends Error {
  * Apply one already-verified event. The business id in the payload is checked
  * against the subscription row and never selects a different business.
  */
-export async function applyVerifiedRazorpayEvent(parsed: unknown, db: PrismaClient = prisma) {
+export async function applyVerifiedRazorpayEvent(parsed: unknown, db: PrismaClient = prisma as unknown as PrismaClient) {
   const body = asRecord(parsed);
   const event = stringField(body, "event");
   const payload = asRecord(body?.payload);
@@ -114,6 +116,11 @@ export async function applyVerifiedRazorpayEvent(parsed: unknown, db: PrismaClie
   });
   if (!local) return;
 
+  if (storedPaymentEnvironment(local.paymentEnvironment) !== paymentEnvironment()) {
+    securityLog("warn", "webhook.rejected", { route: "razorpay", reason: "environment" });
+    return;
+  }
+
   const paymentNotes = asRecord(payment?.notes);
   const subscriptionNotes = asRecord(subscription?.notes);
   const notedFromSubscription = stringField(subscriptionNotes, "businessId");
@@ -126,6 +133,11 @@ export async function applyVerifiedRazorpayEvent(parsed: unknown, db: PrismaClie
     return;
   }
   const notedBusinessId = notedFromSubscription ?? notedFromPayment;
+  const notedEnvironment = stringField(subscriptionNotes, "environment") ?? stringField(paymentNotes, "environment");
+  if (notedEnvironment && notedEnvironment !== paymentEnvironment()) {
+    securityLog("warn", "webhook.rejected", { route: "razorpay", reason: "environment" });
+    return;
+  }
   if (notedBusinessId && notedBusinessId !== local.businessId) {
     securityLog("warn", "webhook.rejected", {
       route: "razorpay",
@@ -172,8 +184,12 @@ export async function applyVerifiedRazorpayEvent(parsed: unknown, db: PrismaClie
   if (event === "subscription.updated") {
     if (local.status === SubscriptionStatus.CANCELLED) return;
     const remotePlanId = stringField(subscription, "plan_id");
-    const starter = process.env.RAZORPAY_STARTER_PLAN_ID?.trim();
-    const growth = process.env.RAZORPAY_GROWTH_PLAN_ID?.trim();
+    if (planIdBelongsToOtherEnvironment(remotePlanId)) {
+      securityLog("warn", "webhook.rejected", { route: "razorpay", reason: "environment" });
+      return;
+    }
+    const starter = planIdFor("STARTER");
+    const growth = planIdFor("GROWTH");
     const nextPlan =
       remotePlanId && remotePlanId === starter
         ? "STARTER"
@@ -201,6 +217,10 @@ export async function applyVerifiedRazorpayEvent(parsed: unknown, db: PrismaClie
 
   const planId = expectedPlanId(local.plan);
   if (!planId) throw new WebhookConfigError();
+  if (planIdBelongsToOtherEnvironment(stringField(subscription, "plan_id"))) {
+    securityLog("warn", "webhook.rejected", { route: "razorpay", reason: "environment" });
+    return;
+  }
   const planName = normalizePlanName(local.plan);
   const monthlyPrice = planName ? getPlan(planName).monthlyPrice : null;
 
@@ -297,7 +317,7 @@ async function notifySubscriptionOwner(
  * Subscription activation runs only after the signature matches.
  * A processing failure deletes that claim so Razorpay can retry the same event.
  */
-export async function handleRazorpayWebhook(request: Request, db: PrismaClient = prisma) {
+export async function handleRazorpayWebhook(request: Request, db: PrismaClient = prisma as unknown as PrismaClient) {
   const eventIdHeader = request.headers.get("x-razorpay-event-id")?.trim() || null;
   const eventId = eventIdHeader && eventIdHeader.length <= 120 ? eventIdHeader : null;
   let eventType: string | null = null;
@@ -313,6 +333,7 @@ export async function handleRazorpayWebhook(request: Request, db: PrismaClient =
     reason?: string,
     error?: string,
   ) {
+    if (outcome === "failed") void noteOperationalSignal("razorpay_webhook");
     securityLog(level, outcome === "rejected" || outcome === "failed" ? "webhook.rejected" : "webhook.completed", {
       route: "razorpay",
       eventId,

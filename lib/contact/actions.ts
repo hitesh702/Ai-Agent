@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { ApiError } from "@/lib/api/errors";
 import { contactInboxEmail } from "@/lib/email/templates";
 import { deliverEmail, supportInbox } from "@/lib/email/notify";
-import { enforceRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
+import { enforceContactLimits } from "@/lib/contact/limits";
 import { getClientIp } from "@/lib/security/request";
 
 export type ContactState = { error?: string; sent?: boolean };
@@ -26,7 +26,7 @@ export async function submitContactAction(
 
   const ip = getClientIp(await headers());
   try {
-    if (ip) await enforceRateLimit(RATE_LIMITS.contactByIp, ip);
+    await enforceContactLimits(email, ip);
   } catch (error) {
     if (error instanceof ApiError) return { error: error.message };
     throw error;

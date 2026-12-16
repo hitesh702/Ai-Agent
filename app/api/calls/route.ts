@@ -3,7 +3,7 @@ import {
   jsonOk,
   requireApiBusiness,
 } from "@/lib/api/http";
-import { withPrivateRecording } from "@/lib/calls/recording";
+import { presentCalls } from "@/lib/calls/recording";
 import { prisma } from "@/lib/db";
 
 export async function GET() {
@@ -15,7 +15,7 @@ export async function GET() {
       orderBy: { createdAt: "desc" },
       take: 100,
     });
-    return jsonOk(calls.map(withPrivateRecording));
+    return jsonOk(await presentCalls(business.id, calls));
   } catch (error) {
     return handleApiError(error);
   }

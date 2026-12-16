@@ -2,7 +2,7 @@ import "dotenv/config";
 import { createRequire } from "node:module";
 import mongoose from "mongoose";
 import { PRODUCTION_DATABASE_NAME, productionDatabaseRefusal } from "../lib/db/database-name";
-import { databaseNameFromUri } from "../lib/testing/isolated-mongo";
+import { databaseNameFromUri } from "../lib/db/database-name";
 
 // The app resolves @prisma/client to the MongoDB shim. This dry-run still
 // reads the SQLite database through the generated client, so it loads that

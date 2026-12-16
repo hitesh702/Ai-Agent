@@ -43,6 +43,7 @@ const input: StartOutboundCallInput = {
     notes: null,
   },
   knowledge: [],
+  authorizeDispatch: async () => {},
 };
 
 function useEnv(phoneNumberId: string) {
@@ -111,6 +112,35 @@ describe("Vapi startOutboundCall", () => {
       assert.equal(assistant?.recordingEnabled, false);
       assert.equal(assistant?.artifactPlan?.recordingEnabled, false);
       assert.equal(assistant?.artifactPlan?.videoRecordingEnabled, false);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  it("does not call Vapi when the dispatch guard rejects", async () => {
+    useEnv(PHONE_UUID);
+    const provider = new VapiTelephonyProvider();
+    const realFetch = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      return new Response(JSON.stringify({ id: "should-not-send" }), { status: 201 });
+    }) as typeof fetch;
+    try {
+      await assert.rejects(
+        provider.startOutboundCall({ ...input, authorizeDispatch: undefined }),
+        (error: unknown) => error instanceof ProviderStartError && error.code === "dispatch_unauthorized",
+      );
+      await assert.rejects(
+        provider.startOutboundCall({
+          ...input,
+          authorizeDispatch: async () => {
+            throw new Error("suppressed");
+          },
+        }),
+        (error: unknown) => error instanceof Error && error.message === "suppressed",
+      );
+      assert.equal(calls, 0);
     } finally {
       globalThis.fetch = realFetch;
     }

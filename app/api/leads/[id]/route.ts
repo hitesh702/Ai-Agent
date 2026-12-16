@@ -8,8 +8,10 @@ import {
 } from "@/lib/api/http";
 import { leadUpdateSchema } from "@/lib/api/schemas";
 import { setLeadConsent } from "@/lib/privacy/opt-out";
+import { assertPhoneChangeAllowed, preservePhoneSuppression } from "@/lib/privacy/phone-identity";
+import { hasBlockingSuppression } from "@/lib/privacy/opt-out-request";
 import { ConsentStatus } from "@prisma/client";
-import { withPrivateRecording } from "@/lib/calls/recording";
+import { presentCalls } from "@/lib/calls/recording";
 import { prisma } from "@/lib/db";
 import {
   cancelActiveFollowUpsForLead,
@@ -36,7 +38,7 @@ export async function GET(_request: Request, context: Ctx) {
       },
     });
     if (!lead) throw new ApiError(404, "Lead not found");
-    return jsonOk({ ...lead, calls: lead.calls.map(withPrivateRecording) });
+    return jsonOk({ ...lead, calls: await presentCalls(business.id, lead.calls) });
   } catch (error) {
     return handleApiError(error);
   }
@@ -54,6 +56,7 @@ export async function PUT(request: Request, context: Ctx) {
     if (!existing) throw new ApiError(404, "Lead not found");
 
     const { followUpAt, followUpNote, followUpReminder, consentStatus, consentVersion, consentSource, ...rest } = body;
+    let current = existing;
     if (consentStatus) {
       if (consentStatus === "GRANTED" && !consentVersion) {
         throw new ApiError(400, "Consent version is required when consent is granted.");
@@ -66,6 +69,16 @@ export async function PUT(request: Request, context: Ctx) {
         source: consentSource,
         version: consentVersion,
       });
+      current = await prisma.lead.findFirstOrThrow({
+        where: { id: existing.id, businessId: business.id },
+      });
+    }
+    const leadPatch = { ...rest };
+    if (typeof leadPatch.phone === "string") {
+      await assertPhoneChangeAllowed(business.id, current.phone, leadPatch.phone);
+    }
+    if (current.doNotCall && leadPatch.status && leadPatch.status !== "NOT_INTERESTED") {
+      delete leadPatch.status;
     }
 
     if (followUpAt === null) {
@@ -77,7 +90,7 @@ export async function PUT(request: Request, context: Ctx) {
       const updated = await prisma.lead.update({
         where: { id: existing.id },
         data: {
-          ...rest,
+          ...leadPatch,
           followUpRequired: false,
           followUpAt: null,
           ...(followUpNote !== undefined ? { followUpNote } : {}),
@@ -93,9 +106,9 @@ export async function PUT(request: Request, context: Ctx) {
         throw new ApiError(400, "Invalid followUpAt");
       }
       if (
-        existing.doNotCall ||
-        existing.status === "NOT_INTERESTED" ||
-        rest.status === "NOT_INTERESTED"
+        current.doNotCall ||
+        current.status === "NOT_INTERESTED" ||
+        leadPatch.status === "NOT_INTERESTED"
       ) {
         throw new ApiError(
           400,
@@ -107,14 +120,14 @@ export async function PUT(request: Request, context: Ctx) {
         businessId: business.id,
         leadId: existing.id,
         scheduledAt: scheduled,
-        note: followUpNote ?? existing.followUpNote,
-        reminder: followUpReminder ?? existing.followUpReminder,
+        note: followUpNote ?? current.followUpNote,
+        reminder: followUpReminder ?? current.followUpReminder,
       });
 
-      if (Object.keys(rest).length > 0) {
+      if (Object.keys(leadPatch).length > 0) {
         const patched = await prisma.lead.update({
           where: { id: existing.id },
-          data: rest,
+          data: leadPatch,
         });
         return jsonOk(patched);
       }
@@ -126,8 +139,8 @@ export async function PUT(request: Request, context: Ctx) {
     }
 
     if (
-      rest.status === "NOT_INTERESTED" &&
-      existing.status !== "NOT_INTERESTED"
+      leadPatch.status === "NOT_INTERESTED" &&
+      current.status !== "NOT_INTERESTED"
     ) {
       await cancelActiveFollowUpsForLead({
         businessId: business.id,
@@ -139,7 +152,7 @@ export async function PUT(request: Request, context: Ctx) {
     const updated = await prisma.lead.update({
       where: { id: existing.id },
       data: {
-        ...rest,
+        ...leadPatch,
         ...(followUpNote !== undefined ? { followUpNote } : {}),
         ...(followUpReminder !== undefined ? { followUpReminder } : {}),
       },
@@ -160,6 +173,13 @@ export async function DELETE(_request: Request, context: Ctx) {
       where: { id, businessId: business.id },
     });
     if (!existing) throw new ApiError(404, "Lead not found");
+    if (existing.doNotCall || (await hasBlockingSuppression(business.id, existing.id))) {
+      await preservePhoneSuppression(prisma, {
+        businessId: business.id,
+        leadId: existing.id,
+        phone: existing.phone,
+      });
+    }
 
     await prisma.lead.delete({ where: { id: existing.id } });
     return jsonOk({ deleted: true, id: existing.id });

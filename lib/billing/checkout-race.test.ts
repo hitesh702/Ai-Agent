@@ -1,8 +1,8 @@
+import "@/lib/testing/require-launcher";
 /**
  * Checkout lock tests. The Razorpay API is fake. The lock is the real database.
- * Run: npx tsx --test lib/billing/checkout-race.test.ts
+ * Run with npm run test:integration
  */
-import "dotenv/config";
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { SubscriptionStatus } from "@prisma/client";
@@ -60,6 +60,9 @@ describe("checkout lock", () => {
   let first = "";
 
   before(async () => {
+    // Synthetic IDs for this worker's fake gateway. No account or API keys.
+    process.env.RAZORPAY_STARTER_PLAN_ID = "plan_testStarter";
+    process.env.RAZORPAY_GROWTH_PLAN_ID = "plan_testGrowth";
     first = await business("one");
   });
 
@@ -168,6 +171,7 @@ describe("checkout lock", () => {
           status: SubscriptionStatus.PENDING,
           providerSubscriptionId: row.providerSubscriptionId,
           providerCustomerId: row.providerCustomerId,
+          paymentEnvironment: row.paymentEnvironment,
         },
       }),
     });
@@ -241,5 +245,27 @@ describe("checkout lock", () => {
     const retry = await checkoutForBusiness({ businessId: fresh, plan: "STARTER", gateway: pay });
     assert.equal(calls, 1);
     assert.equal(retry.subscriptionId, `sub_uncertain_${suffix}`);
+  });
+
+  it("does not cancel a live subscription while this process is in test mode", async () => {
+    const fresh = await business("env");
+    const row = await prisma.subscription.create({
+      data: {
+        businessId: fresh,
+        plan: "STARTER",
+        status: SubscriptionStatus.ACTIVE,
+        providerSubscriptionId: `sub_live_${suffix}`,
+        paymentEnvironment: "live",
+      },
+    });
+    const pay = gateway();
+    await assert.rejects(
+      checkoutForBusiness({ businessId: fresh, plan: "STARTER", gateway: pay }),
+      (error: unknown) => error instanceof ApiError && error.status === 409,
+    );
+    const saved = await prisma.subscription.findUniqueOrThrow({ where: { id: row.id } });
+    assert.equal(saved.status, SubscriptionStatus.ACTIVE);
+    assert.equal(saved.paymentEnvironment, "live");
+    assert.equal(pay.created.length, 0);
   });
 });

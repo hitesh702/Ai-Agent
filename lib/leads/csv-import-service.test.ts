@@ -1,3 +1,4 @@
+import "@/lib/testing/require-launcher";
 /**
  * CSV import request/DB tests against the local database.
  * Test users are created with a unique suffix and deleted afterwards.

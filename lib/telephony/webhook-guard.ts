@@ -8,8 +8,11 @@
  * See vapi-signature.ts for the documented Vapi contract.
  * This file also:
  *   - caps the body size and checks the JSON envelope before anything is used
- *   - blocks IPs that keep sending webhooks that fail verification
- * Only rejected webhooks are counted, so genuine Vapi traffic is never limited.
+ *   - blocks a known client IP that keeps sending webhooks that fail verification
+ * Only rejected webhooks from that IP are counted. A shared failure counter is not
+ * used, because it would let forged requests lock out valid provider webhooks.
+ * Genuine Vapi traffic is never limited. Without a trusted client IP, each bad
+ * signature is still rejected and does not update a call.
  */
 import { ApiError } from "@/lib/api/errors";
 import { webhookEnvelopeSchema } from "@/lib/api/schemas";

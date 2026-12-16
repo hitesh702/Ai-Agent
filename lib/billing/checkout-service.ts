@@ -13,6 +13,7 @@ import {
   recoveryDiagnosis,
   type AttemptLookup,
 } from "@/lib/billing/razorpay/checkout-diagnostics";
+import { paymentEnvironment, storedPaymentEnvironment } from "@/lib/billing/razorpay/environment";
 import { checkoutPlanId } from "@/lib/billing/razorpay/plan-id";
 import type { SubscriptionCreateInput } from "@/lib/billing/razorpay/subscription-request";
 
@@ -49,6 +50,7 @@ type PersistInput = {
   plan: "STARTER" | "GROWTH";
   providerSubscriptionId: string;
   providerCustomerId: string | null;
+  paymentEnvironment: "test" | "live";
 };
 
 const checkoutLockSchema = new Schema(
@@ -160,6 +162,7 @@ async function saveLocal(input: PersistInput) {
       status: SubscriptionStatus.PENDING,
       providerSubscriptionId: input.providerSubscriptionId,
       providerCustomerId: input.providerCustomerId,
+      paymentEnvironment: input.paymentEnvironment,
     },
   });
 }
@@ -170,10 +173,14 @@ async function resumePending(
     plan: string;
     status: SubscriptionStatus;
     providerSubscriptionId: string | null;
+    paymentEnvironment?: string | null;
   },
   plan: "STARTER" | "GROWTH",
   gateway: CheckoutGateway,
 ) {
+  if (storedPaymentEnvironment(existing.paymentEnvironment) !== paymentEnvironment()) {
+    throw new ApiError(409, "A subscription from the other Razorpay environment already exists and was left unchanged.");
+  }
   if (existing.status !== SubscriptionStatus.PENDING) {
     throw new ApiError(409, "An active subscription already exists for this business.");
   }
@@ -279,6 +286,7 @@ export async function checkoutForBusiness(input: {
             plan: planName,
             businessId: input.businessId,
             attemptId,
+            environment: paymentEnvironment(),
           },
         });
         providerId = created.id;
@@ -316,6 +324,7 @@ export async function checkoutForBusiness(input: {
         plan: planName,
         providerSubscriptionId: providerId,
         providerCustomerId: customerId,
+        paymentEnvironment: paymentEnvironment(),
       });
     } catch (error) {
       logCheckoutDiagnosis("persist", diagnosePersistenceError(error));

@@ -4,6 +4,34 @@ import { createId } from "@/lib/models/ids";
 import { MODEL_MAP, type ModelName } from "@/lib/models/mongoose";
 import { connectMongoDB } from "@/lib/mongodb";
 
+/** A required multi-document transaction cannot be started on this MongoDB topology. */
+export class TransactionUnavailableError extends Error {
+  override name = "TransactionUnavailableError";
+  constructor(message = "Database transactions are temporarily unavailable", { cause }: { cause?: unknown } = {}) {
+    super(message, { cause });
+  }
+}
+
+function unsupportedTransaction(error: unknown) {
+  const message = error instanceof Error ? error.message : "";
+  return /replica set|Transaction numbers are only allowed|does not support transactions/i.test(message);
+}
+
+async function assertTransactionTopology() {
+  const db = mongoose.connection.db;
+  if (!db) throw new TransactionUnavailableError("Database transactions are temporarily unavailable");
+  try {
+    const hello = await db.admin().command({ hello: 1 });
+    if (!hello.setName && hello.msg !== "isdbgrid") {
+      throw new TransactionUnavailableError("Database transactions require a replica set");
+    }
+  } catch (error) {
+    if (error instanceof TransactionUnavailableError) throw error;
+    // Network/server errors are intentionally preserved for normal retry handling.
+    throw error;
+  }
+}
+
 type Plain = Record<string, unknown>;
 type Where = Record<string, unknown>;
 type QueryArgs = {
@@ -128,6 +156,9 @@ const RELATIONS: Record<ModelName, Record<string, Relation>> = {
   },
   rateLimit: {},
   privacyAuditEvent: {},
+  optOutRequest: {},
+  phoneSuppression: {},
+  recordingDeletion: {},
 };
 const COMPOUND_UNIQUE: Partial<Record<ModelName, string[][]>> = {
   call: [["provider", "providerCallId"]],
@@ -149,6 +180,8 @@ const CASCADES: Partial<
     { action: "cascade", model: "followUp", field: "businessId" },
     { action: "cascade", model: "subscription", field: "businessId" },
     { action: "cascade", model: "billingUsage", field: "businessId" },
+    { action: "cascade", model: "optOutRequest", field: "businessId" },
+    { action: "cascade", model: "phoneSuppression", field: "businessId" },
   ],
   agent: [
     { action: "cascade", model: "call", field: "agentId" },
@@ -235,6 +268,7 @@ function toPlain(model: ModelName, doc: Plain | null | undefined): Plain | null 
   void _mongooseVersion;
   void _ignored;
   if (model === "rateLimit") return { ...rest, key: _id };
+  if (model === "appointment") return { ...rest, slotKey: rest.slotKey ?? null, id: _id };
   return { ...rest, id: _id };
 }
 
@@ -350,7 +384,14 @@ async function buildFilter(model: ModelName, where: Where | undefined, session: 
     if (value === undefined) continue;
     if (key === "AND" || key === "OR" || key === "NOT") {
       const list = Array.isArray(value) ? value : [value];
-      const built = await Promise.all(list.map((entry) => buildFilter(model, entry as Where, session)));
+      // A MongoDB session cannot run operations concurrently. Relation filters
+      // inside a transaction must use that session one at a time.
+      const built: Where[] = [];
+      if (session) {
+        for (const entry of list) built.push(await buildFilter(model, entry as Where, session));
+      } else {
+        built.push(...(await Promise.all(list.map((entry) => buildFilter(model, entry as Where, null)))));
+      }
       if (key === "OR" && built.length === 0) parts.push({ _id: { $in: [] } });
       else if (key === "AND") parts.push({ $and: built.length ? built : [{}] });
       else if (key === "OR") parts.push({ $or: built });
@@ -602,9 +643,14 @@ async function requireRow(row: Plain | null, model: ModelName) {
 function writeData(model: ModelName, data: Plain) {
   const set: Plain = {};
   const inc: Record<string, number> = {};
+  const unset: Record<string, ""> = {};
   for (const [key, value] of Object.entries(data)) {
     if (value === undefined) continue;
     const field = mongoField(model, key);
+    if (model === "appointment" && field === "slotKey" && (value === null || isNullSentinel(value))) {
+      unset[field] = "";
+      continue;
+    }
     if (isNullSentinel(value)) {
       set[field] = null;
       continue;
@@ -624,13 +670,14 @@ function writeData(model: ModelName, data: Plain) {
     }
     set[field] = value;
   }
-  return { set, inc };
+  return { set, inc, unset };
 }
 
 function mongoUpdate(written: ReturnType<typeof writeData>) {
   const update: Plain = {};
   if (Object.keys(written.set).length) update.$set = written.set;
   if (Object.keys(written.inc).length) update.$inc = written.inc;
+  if (Object.keys(written.unset).length) update.$unset = written.unset;
   return update;
 }
 
@@ -921,11 +968,17 @@ export class MongoPrisma {
   get billingUsage() { return this.delegate("billingUsage"); }
   get rateLimit() { return this.delegate("rateLimit"); }
   get privacyAuditEvent() { return this.delegate("privacyAuditEvent"); }
+  get optOutRequest() { return this.delegate("optOutRequest"); }
+  get phoneSuppression() { return this.delegate("phoneSuppression"); }
+  get recordingDeletion() { return this.delegate("recordingDeletion"); }
 
-  async $transaction<T>(input: ((tx: MongoPrisma) => Promise<T>) | Promise<unknown>[]): Promise<T> {
-    if (typeof input !== "function") return Promise.all(input) as Promise<T>;
+  async $transaction<T>(input: (tx: MongoPrisma) => Promise<T>): Promise<T> {
+    if (typeof input !== "function") {
+      throw new TypeError("Array-form transactions are not supported; use an async transaction callback");
+    }
     if (this.session) return input(this);
     await connectMongoDB();
+    await assertTransactionTopology();
     const session = await mongoose.startSession();
     try {
       let result!: T;
@@ -934,8 +987,9 @@ export class MongoPrisma {
       });
       return result;
     } catch (error) {
-      const message = error instanceof Error ? error.message : "";
-      if (/replica set|Transaction numbers are only allowed/i.test(message)) return input(new MongoPrisma(null));
+      if (unsupportedTransaction(error)) {
+        throw new TransactionUnavailableError("Database transactions are unavailable", { cause: error });
+      }
       throw error;
     } finally {
       await session.endSession();

@@ -11,6 +11,8 @@ import {
 import { isWithinCallingWindow } from "@/lib/followups/schedule";
 import { INDIA_LEGAL_CALLING_WINDOW } from "@/lib/calling/compliance";
 import { callableLeadWhere } from "@/lib/privacy/contact";
+import { ensureOptOutRequestIndexes, reconcilePendingOptOuts } from "@/lib/privacy/opt-out-request";
+import { reconcileRecordingDeletions } from "@/lib/privacy/recording-deletion";
 import { campaignWindow, decideAfterCall } from "./rules";
 
 /** Wait this long for the end-of-call report before finalizing from the stored call. */
@@ -28,7 +30,8 @@ export type CampaignTickResult = {
     | "outside_schedule"
     | "calling_disabled"
     | "not_entitled"
-    | "processed";
+    | "processed"
+  | "suppression_unavailable";
   started: number;
   skipped: number;
   reconciled: number;
@@ -184,6 +187,34 @@ async function reconcileCallingLeads(campaignId: string, now: Date) {
   return reconciled;
 }
 
+async function skipSuppressedLeads(campaignId: string) {
+  await ensureOptOutRequestIndexes();
+  const campaign = await prisma.campaign.findUnique({
+    where: { id: campaignId },
+    select: { businessId: true },
+  });
+  if (!campaign) return 0;
+  const rows = await prisma.optOutRequest.findMany({
+    where: { businessId: campaign.businessId, status: { in: ["PENDING", "APPLIED"] } },
+    select: { leadId: true },
+    take: 500,
+  });
+  if (rows.length === 0) return 0;
+  const skipped = await prisma.campaignLead.updateMany({
+    where: {
+      campaignId,
+      status: CampaignLeadStatus.PENDING,
+      leadId: { in: rows.map((row) => row.leadId) },
+    },
+    data: {
+      status: CampaignLeadStatus.SKIPPED,
+      lastOutcome: "OPTED_OUT",
+      nextAttemptAt: null,
+    },
+  });
+  return skipped.count;
+}
+
 async function skipBlockedLeads(campaignId: string, maxAttempts: number) {
   const pending = { campaignId, status: CampaignLeadStatus.PENDING };
   const skip = (lastOutcome: string) => ({
@@ -213,12 +244,13 @@ async function skipBlockedLeads(campaignId: string, maxAttempts: number) {
     where: { ...pending, lead: { status: LeadStatus.NOT_INTERESTED } },
     data: skip("REFUSED"),
   });
+  const suppressed = await skipSuppressedLeads(campaignId);
   const exhausted = await prisma.campaignLead.updateMany({
     where: { ...pending, attempts: { gte: maxAttempts } },
     data: skip("MAX_ATTEMPTS"),
   });
 
-  const total = optedOut.count + noConsent.count + refused.count + exhausted.count;
+  const total = optedOut.count + noConsent.count + refused.count + exhausted.count + suppressed;
   if (total > 0) {
     console.info("[campaign] leads skipped", {
       campaignId,
@@ -379,6 +411,10 @@ export async function processCampaignQueue(
       result.skipped++;
       continue;
     }
+    if (res.httpStatus === 503 && res.code === "suppression_unavailable") {
+      await revertClaim(candidate.id);
+      return { ...result, state: "suppression_unavailable" };
+    }
     if (res.httpStatus === 503 || res.httpStatus === 400) {
       await revertClaim(candidate.id);
       await failCampaign(campaign.id, res.error);
@@ -408,6 +444,8 @@ export async function processRunningCampaigns(
   filter: { businessId?: string } = {},
   options: QueueOptions = {},
 ) {
+  await reconcilePendingOptOuts({ businessId: filter.businessId, now: options.now });
+  await reconcileRecordingDeletions({ businessId: filter.businessId, now: options.now });
   const campaigns = await prisma.campaign.findMany({
     where: { status: CampaignStatus.RUNNING, ...(filter.businessId ? { businessId: filter.businessId } : {}) },
     select: { id: true },

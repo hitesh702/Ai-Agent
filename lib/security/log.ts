@@ -27,6 +27,7 @@ export type SecurityEvent =
   | "provider.error"
   | "server.error"
   | "privacy.audit"
+  | "privacy.opt_out"
   | "email.failed"
   | "billing.payment_failed"
   | "billing.plan_check";

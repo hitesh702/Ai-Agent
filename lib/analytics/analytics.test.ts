@@ -1,6 +1,7 @@
+import "@/lib/testing/require-launcher";
 /**
  * Analytics tests against real database rows (no mocked numbers).
- * Run: npx tsx --test lib/analytics/analytics.test.ts
+ * Run with npm run test:integration
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";

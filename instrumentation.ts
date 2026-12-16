@@ -3,8 +3,8 @@
  * Next.js loads this file once when a server starts. The production build
  * phase is skipped so compiling does not require live secrets.
  */
-import { databaseNameFromUri } from "@/lib/testing/isolated-mongo";
-import { productionStartupDatabaseError } from "@/lib/db/database-name";
+import { validateRazorpayKeys } from "@/lib/billing/razorpay/environment";
+import { databaseNameFromUri, productionStartupDatabaseError } from "@/lib/db/database-name";
 
 function requireSecret(name: string, minLength: number) {
   const value = process.env[name]?.trim() ?? "";
@@ -19,15 +19,15 @@ export async function register() {
   if (process.env.NEXT_PHASE === "phase-production-build") return;
 
   requireSecret("AUTH_SECRET", 32);
+  requireSecret("SUPPRESSION_HMAC_SECRET", 32);
+  if ((process.env.SUPPRESSION_HMAC_SECRET?.trim() ?? "") === (process.env.AUTH_SECRET?.trim() ?? "")) {
+    throw new Error("SUPPRESSION_HMAC_SECRET must be different from AUTH_SECRET in production");
+  }
   requireSecret("VAPI_WEBHOOK_SECRET", 16);
   requireSecret("CRON_SECRET", 16);
   requireSecret("RAZORPAY_WEBHOOK_SECRET", 8);
   requireSecret("RAZORPAY_KEY_SECRET", 8);
-
-  const razorpayKeyId = process.env.RAZORPAY_KEY_ID?.trim() ?? "";
-  if (razorpayKeyId && !razorpayKeyId.startsWith("rzp_test_")) {
-    throw new Error("RAZORPAY_KEY_ID must be a Razorpay Test Mode key in production");
-  }
+  validateRazorpayKeys();
 
   const appUrl = process.env.APP_URL?.trim() ?? "";
   if (!appUrl.startsWith("https://")) {

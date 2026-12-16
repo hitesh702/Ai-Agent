@@ -140,27 +140,16 @@ export async function resetPasswordWithToken(input: {
   password: string;
   ip: string | null;
 }) {
-  // Apply IP rate limiting when the client IP is available.
-  if (input.ip) {
-    const byIp = await consumeRateLimit(
-      RATE_LIMITS.resetPasswordByIp,
-      input.ip
-    );
-
-    if (!byIp.allowed) {
-      securityLog("warn", "rate_limit.exceeded", {
-        rule: "reset-password",
-        ip: input.ip,
-      });
-
-      throw new ApiError(
-        429,
-        "Too many reset attempts. Please wait a few minutes and try again.",
-        {
-          retryAfterSeconds: byIp.retryAfterSeconds,
-        }
-      );
-    }
+  const tokenKey = hashResetToken(input.token).slice(0, 32);
+  const [byIp, byToken] = await Promise.all([
+    input.ip ? consumeRateLimit(RATE_LIMITS.resetPasswordByIp, input.ip) : Promise.resolve(NOT_LIMITED),
+    consumeRateLimit(RATE_LIMITS.resetPasswordByToken, tokenKey),
+  ]);
+  if (!byIp.allowed || !byToken.allowed) {
+    securityLog("warn", "rate_limit.exceeded", { rule: "reset-password", ip: input.ip });
+    throw new ApiError(429, "Too many reset attempts. Please wait a few minutes and try again.", {
+      retryAfterSeconds: Math.max(byIp.retryAfterSeconds, byToken.retryAfterSeconds),
+    });
   }
 
   const tokenHash = hashResetToken(input.token);

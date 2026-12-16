@@ -215,6 +215,7 @@ export type Subscription = {
   status: SubscriptionStatus;
   providerCustomerId: string | null;
   providerSubscriptionId: string | null;
+  paymentEnvironment: string;
   currentPeriodStart: Date | null;
   currentPeriodEnd: Date | null;
   createdAt: Date;
@@ -237,6 +238,52 @@ export type RateLimit = {
   key: string;
   count: number;
   resetAt: Date;
+};
+
+export type RecordingDeletionStatus = "REQUESTED" | "ACCEPTED" | "UNCERTAIN" | "FAILED" | "COMPLETED";
+
+/** Identifier-only recording deletion. No URL, transcript, or customer details. */
+export type RecordingDeletion = {
+  id: string;
+  businessId: string;
+  callId: string;
+  providerCallId: string | null;
+  actorUserId: string | null;
+  status: RecordingDeletionStatus;
+  attempts: number;
+  nextAttemptAt: Date;
+  lockedUntil: Date | null;
+  lastError: string | null;
+  requestedAt: Date;
+  /** Set only after a single-call provider delete returns HTTP 2xx. */
+  acceptedAt: Date | null;
+  completedAt: Date | null;
+};
+
+export type PhoneSuppression = {
+  id: string;
+  businessId: string;
+  leadId: string;
+  keyVersion: number;
+  phoneHmac: string;
+  createdAt: Date;
+};
+
+export type OptOutRequestStatus = "PENDING" | "APPLIED";
+
+/** Identifier-only suppression. No name, phone number, or transcript. */
+export type OptOutRequest = {
+  id: string;
+  businessId: string;
+  leadId: string;
+  source: string;
+  actorUserId: string | null;
+  status: OptOutRequestStatus;
+  requestedAt: Date;
+  appliedAt: Date | null;
+  auditEventId: string | null;
+  attempts: number;
+  lastErrorAt: Date | null;
 };
 
 export type PrivacyAuditEvent = {

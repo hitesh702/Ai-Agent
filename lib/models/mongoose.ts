@@ -12,7 +12,10 @@ import type {
   CampaignLead,
   FollowUp,
   Lead,
+  OptOutRequest,
+  PhoneSuppression,
   PrivacyAuditEvent,
+  RecordingDeletion,
   RateLimit,
   RazorpayWebhookEvent,
   Subscription,
@@ -206,7 +209,8 @@ const appointmentSchema = documentSchema(
     type: { type: String, default: null },
     status: { type: String, default: "SCHEDULED" },
     notes: { type: String, default: null },
-    slotKey: { type: String, default: null, unique: true, sparse: true },
+    // Omit inactive slots so the sparse unique index only reserves active bookings.
+    slotKey: { type: String, unique: true, sparse: true },
   },
   { collection: "appointments", timestamps: true },
 );
@@ -286,6 +290,7 @@ const subscriptionSchema = documentSchema(
 },
     providerCustomerId: { type: String, default: null, index: true },
     providerSubscriptionId: { type: String, default: null },
+    paymentEnvironment: { type: String, default: "test" },
     currentPeriodStart: { type: Date, default: null },
     currentPeriodEnd: { type: Date, default: null },
   },
@@ -352,6 +357,70 @@ const privacyAuditEventSchema = documentSchema(
 privacyAuditEventSchema.index({ businessId: 1, createdAt: 1 });
 privacyAuditEventSchema.index({ createdAt: 1 });
 
+const optOutRequestSchema = documentSchema(
+  {
+    _id: stringId(),
+    businessId: { type: String, required: true },
+    leadId: { type: String, required: true },
+    source: { type: String, required: true },
+    actorUserId: { type: String, default: null },
+    status: { type: String, required: true },
+    requestedAt: { type: Date, required: true },
+    appliedAt: { type: Date, default: null },
+    auditEventId: { type: String, default: null },
+    attempts: { type: Number, default: 0 },
+    lastErrorAt: { type: Date, default: null },
+  },
+  { collection: "opt_out_requests", timestamps: false },
+);
+optOutRequestSchema.index(
+  { businessId: 1, leadId: 1 },
+  { unique: true, partialFilterExpression: { status: "PENDING" }, name: "opt_out_one_pending_per_lead" },
+);
+optOutRequestSchema.index({ businessId: 1, status: 1, requestedAt: 1 });
+optOutRequestSchema.index({ status: 1, requestedAt: 1 });
+
+const phoneSuppressionSchema = documentSchema(
+  {
+    _id: stringId(),
+    businessId: { type: String, required: true },
+    leadId: { type: String, required: true },
+    keyVersion: { type: Number, required: true },
+    phoneHmac: { type: String, required: true },
+    createdAt: { type: Date, required: true },
+  },
+  { collection: "phone_suppressions", timestamps: false },
+);
+phoneSuppressionSchema.index(
+  { businessId: 1, keyVersion: 1, phoneHmac: 1 },
+  { unique: true, name: "phone_suppression_business_key" },
+);
+phoneSuppressionSchema.index({ businessId: 1, createdAt: 1 });
+
+const recordingDeletionSchema = documentSchema(
+  {
+    _id: stringId(),
+    businessId: { type: String, required: true },
+    callId: { type: String, required: true },
+    providerCallId: { type: String, default: null },
+    actorUserId: { type: String, default: null },
+    status: { type: String, required: true },
+    attempts: { type: Number, default: 0 },
+    nextAttemptAt: { type: Date, required: true },
+    lockedUntil: { type: Date, default: null },
+    lastError: { type: String, default: null },
+    requestedAt: { type: Date, required: true },
+    acceptedAt: { type: Date, default: null },
+    completedAt: { type: Date, default: null },
+  },
+  { collection: "recording_deletions", timestamps: false },
+);
+recordingDeletionSchema.index(
+  { businessId: 1, callId: 1 },
+  { unique: true, name: "recording_deletion_one_per_call" },
+);
+recordingDeletionSchema.index({ status: 1, nextAttemptAt: 1 });
+
 function model<T>(name: string, schema: Schema): mongoose.Model<T> {
   const existing = mongoose.models[name] as mongoose.Model<T> | undefined;
   if (existing) return existing;
@@ -374,6 +443,9 @@ export const RazorpayWebhookEventModel = model<RazorpayWebhookEvent>("RazorpayWe
 export const BillingUsageModel = model<BillingUsage>("BillingUsage", billingUsageSchema);
 export const RateLimitModel = model<RateLimit>("RateLimit", rateLimitSchema);
 export const PrivacyAuditEventModel = model<PrivacyAuditEvent>("PrivacyAuditEvent", privacyAuditEventSchema);
+export const OptOutRequestModel = model<OptOutRequest>("OptOutRequest", optOutRequestSchema);
+export const PhoneSuppressionModel = model<PhoneSuppression>("PhoneSuppression", phoneSuppressionSchema);
+export const RecordingDeletionModel = model<RecordingDeletion>("RecordingDeletion", recordingDeletionSchema);
 
 type MongoModel = mongoose.Model<Record<string, unknown>>;
 
@@ -394,6 +466,9 @@ export const MODEL_MAP = {
   billingUsage: BillingUsageModel,
   rateLimit: RateLimitModel,
   privacyAuditEvent: PrivacyAuditEventModel,
+  optOutRequest: OptOutRequestModel,
+  phoneSuppression: PhoneSuppressionModel,
+  recordingDeletion: RecordingDeletionModel,
 } as unknown as Record<
   | "user"
   | "business"
@@ -410,7 +485,10 @@ export const MODEL_MAP = {
   | "razorpayWebhookEvent"
   | "billingUsage"
   | "rateLimit"
-  | "privacyAuditEvent",
+  | "privacyAuditEvent"
+  | "optOutRequest"
+  | "phoneSuppression"
+  | "recordingDeletion",
   MongoModel
 >;
 

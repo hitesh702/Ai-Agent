@@ -1,6 +1,7 @@
+import "@/lib/testing/require-launcher";
 /**
  * Dashboard metrics against real MongoDB rows.
- * Run: npx tsx --test lib/dashboard/metrics.test.ts
+ * Run with npm run test:integration
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";

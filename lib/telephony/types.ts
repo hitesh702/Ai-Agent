@@ -34,6 +34,12 @@ export type StartOutboundCallInput = {
   opening?: string | null;
   /** Ignored. Vapi cannot delay recording until after a disclosure, so the provider always sends recording off. */
   recordingEnabled?: boolean;
+  /**
+   * Server-side consent and suppression check. The provider must await this
+   * immediately before the outbound HTTP request. A missing callback refuses
+   * the request.
+   */
+  authorizeDispatch?: () => Promise<void>;
 };
 
 export type ProviderCallSnapshot = {
@@ -80,8 +86,15 @@ export interface TelephonyProvider {
   /** Short-lived download URL for the call recording, or null if there is none. */
   getRecordingDownloadUrl?(providerCallId: string): Promise<string | null>;
   /**
-   * Ask the provider to delete stored call artifacts. Only `confirmed: true`
-   * means the provider accepted the delete. Missing method = not supported.
+   * Ask the provider to delete one call's stored artifacts.
+   * `accepted` means a single-call delete returned HTTP 2xx.
+   * `asynchronous` means the provider only acknowledged a bulk job.
+   * Neither field by itself means the recording bytes are gone.
+   * `confirmed` remains for older callers and is not used as recording proof.
    */
-  deleteCallArtifacts?(providerCallId: string): Promise<{ confirmed: boolean }>;
+  deleteCallArtifacts?(providerCallId: string): Promise<{
+    confirmed: boolean;
+    accepted?: boolean;
+    asynchronous?: boolean;
+  }>;
 }

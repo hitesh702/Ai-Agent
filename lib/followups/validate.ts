@@ -1,4 +1,5 @@
 import { FollowUpStatus, LeadStatus } from "@prisma/client";
+import { ApiError } from "@/lib/api/errors";
 import { prisma } from "@/lib/db";
 import { isTelephonyConfigured } from "@/lib/telephony";
 import {
@@ -7,7 +8,7 @@ import {
   isWithinAllWindows,
   nextTimeInAllWindows,
 } from "@/lib/calling/compliance";
-import { evaluateConsent } from "@/lib/calling/gate";
+import { assertOutboundAuthorized } from "@/lib/privacy/opt-out-request";
 import { isWithinCallingWindow, type CallingWindowConfig } from "./schedule";
 
 export type FollowUpValidationResult =
@@ -55,15 +56,6 @@ export async function validateFollowUpForCalling(
     return { ok: false, action: "skip", reason: "Lead missing" };
   }
 
-  // Opt-out / explicit refusal
-  if (lead.doNotCall || lead.status === LeadStatus.NOT_INTERESTED) {
-    return {
-      ok: false,
-      action: "cancel",
-      reason: "Lead opted out or refused further calls",
-    };
-  }
-
   if (!isCallablePhone(lead.phone)) {
     return {
       ok: false,
@@ -72,9 +64,26 @@ export async function validateFollowUpForCalling(
     };
   }
 
-  const consent = evaluateConsent(lead);
-  if (!consent.ok) {
-    return { ok: false, action: "cancel", reason: consent.message };
+  try {
+    await assertOutboundAuthorized(prisma, lead);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 503) {
+      return {
+        ok: false,
+        action: "retry_later",
+        reason: "Suppression status could not be verified",
+        rescheduleAt: new Date(now.getTime() + 5 * 60 * 1000),
+      };
+    }
+    if (error instanceof ApiError) {
+      return { ok: false, action: "cancel", reason: error.message };
+    }
+    return {
+      ok: false,
+      action: "retry_later",
+      reason: "Suppression status could not be verified",
+      rescheduleAt: new Date(now.getTime() + 5 * 60 * 1000),
+    };
   }
 
   if (lead.status === LeadStatus.CONVERTED) {

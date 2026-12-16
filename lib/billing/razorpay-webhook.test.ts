@@ -1,6 +1,7 @@
+import "@/lib/testing/require-launcher";
 /**
  * Razorpay webhook tests with synthetic rows. No live payment is created.
- * Run: npx tsx --test lib/billing/razorpay-webhook.test.ts
+ * Run with npm run test:integration
  */
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
@@ -544,6 +545,64 @@ describe("Razorpay webhook", { concurrency: false }, () => {
       console.info = original.info;
       console.warn = original.warn;
       console.error = original.error;
+    }
+  });
+
+  it("does not let a test subscription become active while Live Mode is selected", async () => {
+    const previousEnv = process.env.RAZORPAY_ENV;
+    const previousKey = process.env.RAZORPAY_KEY_ID;
+    const previousLive = process.env.RAZORPAY_LIVE_STARTER_PLAN_ID;
+    process.env.RAZORPAY_ENV = "live";
+    process.env.RAZORPAY_KEY_ID = "rzp_live_example";
+    process.env.RAZORPAY_LIVE_STARTER_PLAN_ID = `plan_Live${suffix.replace(/[^A-Za-z0-9]/g, "")}`;
+    try {
+      const liveId = `sub_live_${suffix}`;
+      const testRow = await prisma.subscription.create({
+        data: {
+          businessId: businessA,
+          plan: "STARTER",
+          status: SubscriptionStatus.PENDING,
+          providerSubscriptionId: `sub_oldtest_${suffix}`,
+          paymentEnvironment: "test",
+        },
+      });
+      const liveRow = await prisma.subscription.create({
+        data: {
+          businessId: businessA,
+          plan: "STARTER",
+          status: SubscriptionStatus.PENDING,
+          providerSubscriptionId: liveId,
+          paymentEnvironment: "live",
+        },
+      });
+      const ignored = eventBody({
+        event: "subscription.activated",
+        subscriptionId: testRow.providerSubscriptionId!,
+        businessId: businessA,
+        plan: planId,
+      });
+      await handleRazorpayWebhook(requestFor(ignored, `evt-testmode-${suffix}`));
+      const stillPending = await prisma.subscription.findUniqueOrThrow({ where: { id: testRow.id } });
+      assert.equal(stillPending.status, SubscriptionStatus.PENDING);
+
+      const activated = eventBody({
+        event: "subscription.activated",
+        subscriptionId: liveId,
+        businessId: businessA,
+        plan: process.env.RAZORPAY_LIVE_STARTER_PLAN_ID,
+      });
+      const response = await handleRazorpayWebhook(requestFor(activated, `evt-livemode-${suffix}`));
+      assert.equal(response.status, 200);
+      const saved = await prisma.subscription.findUniqueOrThrow({ where: { id: liveRow.id } });
+      assert.equal(saved.status, SubscriptionStatus.ACTIVE);
+      assert.equal(saved.paymentEnvironment, "live");
+    } finally {
+      if (previousEnv === undefined) delete process.env.RAZORPAY_ENV;
+      else process.env.RAZORPAY_ENV = previousEnv;
+      if (previousKey === undefined) delete process.env.RAZORPAY_KEY_ID;
+      else process.env.RAZORPAY_KEY_ID = previousKey;
+      if (previousLive === undefined) delete process.env.RAZORPAY_LIVE_STARTER_PLAN_ID;
+      else process.env.RAZORPAY_LIVE_STARTER_PLAN_ID = previousLive;
     }
   });
 });

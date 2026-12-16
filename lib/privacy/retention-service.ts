@@ -1,5 +1,8 @@
 import { AppointmentStatus, CallStatus, CampaignLeadStatus, CampaignStatus, FollowUpStatus, Prisma } from "@prisma/client";
+import { ApiError } from "@/lib/api/errors";
 import { prisma } from "@/lib/db";
+import { hasBlockingSuppression } from "@/lib/privacy/opt-out-request";
+import { preservePhoneSuppression } from "@/lib/privacy/phone-identity";
 import { recordPrivacyAudit } from "@/lib/privacy/audit";
 import { cutoffFromDays, getRetentionPolicy } from "@/lib/privacy/retention";
 import { describeError, securityLog } from "@/lib/security/log";
@@ -23,6 +26,8 @@ export type RetentionRunResult = {
 export async function runRetentionJob(options: {
   businessId?: string;
   now?: Date;
+  /** Caps lead and call scans for one scheduled pass. Omit it for the existing full pass. */
+  limit?: number;
 } = {}): Promise<RetentionRunResult> {
   const now = options.now ?? new Date();
   const policy = getRetentionPolicy();
@@ -79,15 +84,16 @@ export async function runRetentionJob(options: {
         ],
       },
       select: { id: true },
+      ...(options.limit ? { take: options.limit } : {}),
     });
     if (calls.length) {
       const ids = calls.map((c) => c.id);
-      await prisma.$transaction([
-        prisma.call.updateMany({
+      await prisma.$transaction(async (tx) => {
+        await tx.call.updateMany({
           where: { id: { in: ids } },
           data: { summary: null, errorMessage: null, endedReason: null, transcript: null, recordingUrl: null },
-        }),
-        prisma.callResult.updateMany({
+        });
+        await tx.callResult.updateMany({
           where: { callId: { in: ids } },
           data: {
             summary: null,
@@ -96,8 +102,8 @@ export async function runRetentionJob(options: {
             objections: Prisma.DbNull,
             customerSentiment: null,
           },
-        }),
-      ]);
+        });
+      });
       result.callMetadataRedacted = ids.length;
     }
   }
@@ -132,11 +138,31 @@ export async function runRetentionJob(options: {
           },
         },
       },
-      select: { id: true, businessId: true },
-      take: 200,
+      select: { id: true, businessId: true, phone: true, doNotCall: true },
+      take: options.limit ?? 200,
     });
 
     for (const lead of stale) {
+      const optedOut = lead.doNotCall || (await hasBlockingSuppression(lead.businessId, lead.id));
+      if (optedOut) {
+        try {
+          await preservePhoneSuppression(prisma, {
+            businessId: lead.businessId,
+            leadId: lead.id,
+            phone: lead.phone,
+          });
+        } catch (error) {
+          if (!(error instanceof ApiError && error.status === 400)) {
+            securityLog("warn", "privacy.opt_out", {
+              action: "retention_preserve_failed",
+              businessId: lead.businessId,
+              leadId: lead.id,
+              error: describeError(error),
+            });
+            continue;
+          }
+        }
+      }
       await prisma.lead.update({
         where: { id: lead.id },
         data: {
@@ -159,11 +185,10 @@ export async function runRetentionJob(options: {
       where: { resetAt: { lt: logCutoff } },
     });
     result.logsDeleted = logs.count;
-    const auditWhere = options.businessId
-      ? { businessId: options.businessId, createdAt: { lt: logCutoff } }
-      : { createdAt: { lt: logCutoff } };
-    const audit = await prisma.privacyAuditEvent.deleteMany({ where: auditWhere });
-    result.auditDeleted = audit.count;
+    // Privacy audit rows, opt-out requests, phone suppressions, and recording
+    // deletion records are kept. A retention pass must not erase the proof that
+    // an opt-out or deletion was requested.
+    result.auditDeleted = 0;
   }
 
   if (options.businessId) {

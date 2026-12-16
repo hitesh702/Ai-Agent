@@ -1,6 +1,6 @@
-import { LeadStatus } from "@prisma/client";
+import { ConsentStatus, LeadStatus } from "@prisma/client";
 import { ApiError, handleApiError, jsonError, jsonOk } from "@/lib/api/http";
-import { reserveLeadSlots, type CapacityHold } from "@/lib/billing/capacity";
+import { ensureUsageHoldIndexes, reserveLeadSlots, type CapacityHold } from "@/lib/billing/capacity";
 import { runInTransaction } from "@/lib/db";
 import { describeError, securityLog } from "@/lib/security/log";
 import {
@@ -10,6 +10,7 @@ import {
   type CsvImportIssue,
   type CsvImportRow,
 } from "./csv-import";
+import { classifyPhone, suppressedCanonicalPhones } from "@/lib/privacy/phone-identity";
 
 export const CSV_IMPORT_FAILED_MESSAGE =
   "Unable to import CSV. Please check the file and try again.";
@@ -63,62 +64,88 @@ export async function importCsvLeads(
   text: string,
   confirm: boolean,
 ): Promise<CsvImportResult> {
-  const reservation: { hold: CapacityHold | null } = { hold: null };
+  // Only the hold from the attempt that commits may be counted as used.
+  // A driver retry aborts the previous attempt, including its reservation.
+  // A box keeps the assignment visible to TypeScript across the callback.
+  const pending: { hold: CapacityHold | null } = { hold: null };
+  await ensureUsageHoldIndexes();
   try {
     const result = await runInTransaction(async (tx) => {
-    reservation.hold = null;
-    const existing = await tx.lead.findMany({
-      where: { businessId },
-      select: { phone: true },
-    });
-    const phones: string[] = [];
-    for (const lead of existing) {
-      if (lead && typeof lead === "object" && "phone" in lead && typeof lead.phone === "string") {
-        phones.push(lead.phone);
-      }
-    }
-
-    let plan;
-    try {
-      plan = planCsvImport(text, phones);
-    } catch (error) {
-      if (error instanceof CsvImportError) throw new ApiError(400, error.message);
-      throw error;
-    }
-
-    let imported = 0;
-    if (confirm && plan.valid.length > 0) {
-      reservation.hold = await reserveLeadSlots(businessId, plan.valid.length, tx.dbSession);
-      const created = await tx.lead.createMany({
-        data: plan.valid.map((row) => ({
-          businessId,
-          name: row.name,
-          phone: row.phone,
-          email: row.email,
-          source: "CSV Import",
-          status: LeadStatus.NEW,
-        })),
+      pending.hold = null;
+      const existing = await tx.lead.findMany({
+        where: { businessId },
+        select: { phone: true },
       });
-      imported = created.count;
-    }
+      const phones: string[] = [];
+      for (const lead of existing) {
+        if (lead && typeof lead === "object" && "phone" in lead && typeof lead.phone === "string") {
+          phones.push(lead.phone);
+        }
+      }
 
-    return {
-      confirmed: confirm,
-      totalRows: plan.totalRows,
-      readyToImport: plan.valid.length,
-      imported,
-      skipped: plan.skipped,
-      invalid: plan.invalid,
-      duplicates: plan.duplicates,
-      issues: plan.issues,
-      validLeads: plan.valid,
-    };
+      let plan;
+      try {
+        plan = planCsvImport(text, phones);
+      } catch (error) {
+        if (error instanceof CsvImportError) throw new ApiError(400, error.message);
+        throw error;
+      }
+
+      let imported = 0;
+      if (confirm && plan.valid.length > 0) {
+        const blocked = await suppressedCanonicalPhones(businessId, plan.valid.map((row) => row.phone));
+        const now = new Date();
+        pending.hold = await reserveLeadSlots(businessId, plan.valid.length, tx.dbSession);
+        const created = await tx.lead.createMany({
+          data: plan.valid.map((row) => {
+            const classified = classifyPhone(row.phone);
+            const canonical = classified.kind === "invalid" ? row.phone : classified.canonical;
+            const suppressed = classified.kind !== "invalid" && blocked.has(classified.canonical);
+            return {
+              businessId,
+              name: row.name,
+              phone: canonical,
+              email: row.email,
+              source: "CSV Import",
+              status: suppressed ? LeadStatus.NOT_INTERESTED : LeadStatus.NEW,
+              ...(suppressed
+                ? {
+                    doNotCall: true,
+                    optedOutAt: now,
+                    optOutReason: "Phone number is opted out",
+                    consentStatus: ConsentStatus.WITHDRAWN,
+                    consentAt: now,
+                    consentSource: "phone_suppression",
+                    followUpRequired: false,
+                    followUpAt: null,
+                  }
+                : {}),
+            };
+          }),
+        });
+        imported = created.count;
+        if (imported !== plan.valid.length) {
+          throw new Error("CSV import inserted a different number of leads than it reserved");
+        }
+      }
+
+      return {
+        confirmed: confirm,
+        totalRows: plan.totalRows,
+        readyToImport: plan.valid.length,
+        imported,
+        skipped: plan.skipped,
+        invalid: plan.invalid,
+        duplicates: plan.duplicates,
+        issues: plan.issues,
+        validLeads: plan.valid,
+      };
     });
-    await reservation.hold?.release(true);
-    reservation.hold = null;
+    await pending.hold?.release(true);
+    pending.hold = null;
     return result;
   } catch (error) {
-    await reservation.hold?.release(false);
+    await pending.hold?.release(false);
     throw error;
   }
 }

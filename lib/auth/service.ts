@@ -7,11 +7,22 @@ import { ApiError } from "@/lib/api/errors";
 import { getDummyPasswordHash, hashPassword, verifyPassword } from "@/lib/auth/password";
 import { clearSessionCookie, getSession, setSessionCookie } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
+import { UserModel } from "@/lib/models/mongoose";
 import { sendNewAccountEmails } from "@/lib/auth/email-verification";
 import { securityLog } from "@/lib/security/log";
 import { consumeRateLimit, enforceRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 
 const INVALID_LOGIN = "Invalid email or password";
+
+function duplicateUser(error: unknown) {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { name?: string; code?: string; meta?: { modelName?: string } };
+  return (
+    candidate.name === "PrismaClientKnownRequestError" &&
+    candidate.code === "P2002" &&
+    candidate.meta?.modelName === "user"
+  );
+}
 
 const NOT_LIMITED = { allowed: true, remaining: 0, retryAfterSeconds: 0 };
 
@@ -62,6 +73,13 @@ export async function loginWithPassword(input: { email: string; password: string
   };
 }
 
+/** Per-email registration limit. An IP limit is added only for a trusted client IP. */
+export async function enforceRegistrationLimits(email: string, ip: string | null) {
+  const limits = [enforceRateLimit(RATE_LIMITS.registerByEmail, email)];
+  if (ip) limits.push(enforceRateLimit(RATE_LIMITS.register, ip));
+  await Promise.all(limits);
+}
+
 export async function registerAccount(input: {
   name: string;
   email: string;
@@ -69,8 +87,9 @@ export async function registerAccount(input: {
   businessName: string;
   ip: string | null;
 }) {
-  if (input.ip) await enforceRateLimit(RATE_LIMITS.register, input.ip);
   const email = input.email.trim().toLowerCase();
+  await UserModel.init();
+  await enforceRegistrationLimits(email, input.ip);
 
   const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
   if (existing) {
@@ -78,15 +97,26 @@ export async function registerAccount(input: {
   }
 
   const passwordHash = await hashPassword(input.password);
-  const { user, business } = await prisma.$transaction(async (tx) => {
-    const user = await tx.user.create({
-      data: { name: input.name, email, passwordHash },
-    });
-    const business = await tx.business.create({
-      data: { ownerId: user.id, name: input.businessName },
-    });
-    return { user, business };
-  });
+  let user;
+  let business;
+  try {
+    ({ user, business } = await prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: { name: input.name, email, passwordHash },
+      });
+      const business = await tx.business.create({
+        data: { ownerId: user.id, name: input.businessName },
+      });
+      return { user, business };
+    }));
+  } catch (error) {
+    // The existence check above can lose a race. The unique index still admits
+    // one account; the loser must get the same duplicate-email error.
+    if (duplicateUser(error)) {
+      throw new ApiError(409, "An account with this email already exists");
+    }
+    throw error;
+  }
 
   await setSessionCookie({ userId: user.id, businessId: business.id, sessionVersion: user.sessionVersion });
   try {
