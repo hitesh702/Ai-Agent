@@ -23,7 +23,7 @@ try {
   // The generated Prisma enum module calls dotenv relative to its own real path.
   // Copy dependencies too. A node_modules symlink would point back to the real .env.
   for (const source of ["app", "component", "lib", "tests", "public", "node_modules",
-    "package.json", "tsconfig.json", "next.config.ts", "postcss.config.mjs", "eslint.config.mjs", "proxy.ts",
+    "package.json", "tsconfig.json", "next.config.ts", "postcss.config.mjs", "eslint.config.mjs", "proxy.ts", "instrumentation.ts",
     ".gitignore", ".env.example", "scripts/mongo-tests.json", "scripts/mongo-worker.ts",
     "scripts/disposable-mongo.ts", "scripts/test-http.ts", "scripts/unit-network.cjs"]) {
     cpSync(source, join(root, source), {

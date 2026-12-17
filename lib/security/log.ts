@@ -23,6 +23,7 @@ export type SecurityEvent =
   | "webhook.completed"
   | "webhook.rejected"
   | "cron.rejected"
+  | "ops.rejected"
   | "recording.blocked"
   | "provider.error"
   | "server.error"

@@ -3,6 +3,7 @@
  * Next.js loads this file once when a server starts. The production build
  * phase is skipped so compiling does not require live secrets.
  */
+import { configuredOpsMonitoringSecret } from "@/lib/security/monitoring-secret";
 import { validateRazorpayKeys } from "@/lib/billing/razorpay/environment";
 import { databaseNameFromUri, productionStartupDatabaseError } from "@/lib/db/database-name";
 
@@ -25,6 +26,11 @@ export async function register() {
   }
   requireSecret("VAPI_WEBHOOK_SECRET", 16);
   requireSecret("CRON_SECRET", 16);
+  if (!configuredOpsMonitoringSecret()) {
+    throw new Error(
+      "OPS_MONITORING_SECRET must be set to at least 32 characters and must differ from CRON_SECRET and AUTH_SECRET in production",
+    );
+  }
   requireSecret("RAZORPAY_WEBHOOK_SECRET", 8);
   requireSecret("RAZORPAY_KEY_SECRET", 8);
   validateRazorpayKeys();

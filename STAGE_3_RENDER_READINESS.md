@@ -102,6 +102,7 @@ Boot refuses to stay up in production unless these are present (`instrumentation
 | `APP_URL` | `https://` origin that matches the host users and webhooks use. |
 | `VAPI_WEBHOOK_SECRET` | At least 16 characters. |
 | `CRON_SECRET` | At least 16 characters. |
+| `OPS_MONITORING_SECRET` | At least 32 characters, and different from `CRON_SECRET` and `AUTH_SECRET`. |
 | `RAZORPAY_KEY_SECRET` | At least 8 characters. Test mode until live payments are approved. |
 | `RAZORPAY_WEBHOOK_SECRET` | At least 8 characters. Test-mode webhook secret. |
 
@@ -228,11 +229,25 @@ Nothing in the process runs on a timer. Follow-ups and campaigns move only when 
 
 Those three routes also run phone-opt-out reconciliation. `scripts/backfill-phone-suppression.ts` is not a production migration. It connects only after the disposable-server ownership checks prove the process owns that local mongod. A database name is not accepted as proof. Set `SUPPRESSION_HMAC_SECRET` before the first production boot. Deploying this build to Render before that secret exists will stop the web process from starting.
 
-A valid `x-cron-secret` header runs them for every business. Without that header they run only for a signed-in business.
+A valid `x-cron-secret` header runs them for every business. Without that header they run only for a signed-in business. `x-ops-secret` does not.
 
-Render Cron Jobs are separate paid services. Two jobs, every minute, each a `POST` with header `x-cron-secret` set from `CRON_SECRET`. Use the `https://` service URL. Do not point them at a tunnel. Do not start a campaign as part of setup.
+Render Cron Jobs are separate paid services. Two jobs, every minute, each a `POST` with header `x-cron-secret` set from `CRON_SECRET`. Use the `https://` service URL. Do not point them at a tunnel. Do not start a campaign as part of setup. Do not put `OPS_MONITORING_SECRET` on these jobs.
 
 `CRON_SECRET` must already be at least 16 characters or the web process will not boot.
+
+## 16a. Operations monitoring on Render
+
+`GET /api/monitoring` stays public. Use it, or an empty health-check path, for Render's own health check. Render's health checker does not send custom headers.
+
+`GET /api/ops/status` is a separate authenticated poll:
+
+1. In a local terminal, generate a value and keep it out of git, chat, and tickets: `openssl rand -base64 48`.
+2. Compare it with the existing Render values of `CRON_SECRET` and `AUTH_SECRET`. If it matches either, generate another value.
+3. Open the Render web service, then Environment, and add `OPS_MONITORING_SECRET` with that value. Do not mark it for the client build.
+4. Save the environment. Set this variable before the next deploy of a build that requires it. A production boot without a valid value refuses to start and does not print the value.
+5. Leave every cron job on header `x-cron-secret`. Those jobs are `POST /api/campaigns/process`, `POST /api/followups/process`, `POST /api/privacy/opt-outs/reconcile`, `POST /api/privacy/recording-deletions/reconcile`, `POST /api/privacy/retention/run`, and `GET /api/ops/preflight`.
+6. Point the operations monitor at `GET https://<service>.onrender.com/api/ops/status` with header `x-ops-secret`. Do not send `x-cron-secret` on that request.
+7. Leave `ALERT_WEBHOOK_URL` unset until an https endpoint outside private networks is chosen. The status route can post a short count summary there after authentication. The same alert name is sent at most once every 15 minutes.
 
 ## 17. CallAI branding still in the product
 
@@ -285,11 +300,11 @@ Internal comments, test fixtures, and the package name `"callai"` are not shown 
 2. In Atlas, create empty `smartcall_production` (empty `users` and `businesses` collections, no documents). Create a user with `readWrite` on that database only. Do not touch `callai`.
 3. After approval, commit and push the working tree to a new branch. Exclude `.env`. Confirm `.env.example` still has empty passwords.
 4. Create the paid Render web service from that branch with the settings above. Auto-deploy off.
-5. Enter the environment names from section 9. `MONGODB_URI` path is `/smartcall_production`. `DATABASE_URL` is `file:./dev.db`. `APP_URL` is `https://<service>.onrender.com`. Razorpay values are test mode. Leave the diagnostic flags unset.
+5. Enter the environment names from section 9, including `OPS_MONITORING_SECRET`. `MONGODB_URI` path is `/smartcall_production`. `DATABASE_URL` is `file:./dev.db`. `APP_URL` is `https://<service>.onrender.com`. Razorpay values are test mode. Leave the diagnostic flags unset.
 6. Enable static outbound IPs and allow those addresses in Atlas.
 7. Deploy once. The process should stay up. `GET /api/monitoring` should return `database: "up"`.
 8. In Razorpay test mode, register the webhook URL on that host. In Vapi, set the call and tool server URLs on that host. Do not switch on live payments.
-9. Add two Render cron jobs, every minute, `POST` to `/api/campaigns/process` and `/api/followups/process` with header `x-cron-secret`.
+9. Add two Render cron jobs, every minute, `POST` to `/api/campaigns/process` and `/api/followups/process` with header `x-cron-secret`. Add the status poll from section 16a with `x-ops-secret` only. Leave the Render health check on `/api/monitoring` or empty.
 10. Confirm one signup on the empty production database creates one user and one business and no copied `callai` data.
 11. Attach `smartcall.in` only after that. Update `APP_URL`, the Razorpay webhook, and the Vapi URLs in the same change.
 12. Change the CallAI customer-facing strings before the public DNS cutover.

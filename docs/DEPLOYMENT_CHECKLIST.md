@@ -10,6 +10,7 @@ Do not deploy this working tree until the full Node 22.24.0 verification passes 
 - [ ] Keep `SUPPRESSION_HMAC_PREVIOUS` until a planned rotation is finished. Do not drop a version that still has stored phone HMACs.
 - [ ] Leave `TRUSTED_PROXY_HOPS` empty until the host's `X-Forwarded-For` behavior is observed. Then set the hop count. Do not guess Render.
 - [ ] Set `CRON_SECRET` to at least 16 characters.
+- [ ] Set `OPS_MONITORING_SECRET` to at least 32 characters. It must be different from `CRON_SECRET` and `AUTH_SECRET`. Generate it in the host secret store. Do not commit it.
 - [ ] Point webhooks at `https://<host>` using `APP_URL`.
 
 ## Database
@@ -29,8 +30,9 @@ These routes are not on an in-process timer. An external scheduler must call the
 - [ ] `POST /api/privacy/opt-outs/reconcile`
 - [ ] `POST /api/privacy/recording-deletions/reconcile`
 - [ ] `POST /api/privacy/retention/run` only after `RETENTION_JOB_ENABLED=true` and a written retention decision. Until then the route returns skipped.
-- [ ] `GET /api/ops/status` with `x-cron-secret` for counts. Leave `GET /api/monitoring` as the public health check.
-- [ ] `GET /api/ops/preflight` and review any `manual_review` row. Do not drop indexes from that report.
+- [ ] `GET /api/ops/preflight` with `x-cron-secret` and review any `manual_review` row. Do not drop indexes from that report.
+
+`GET /api/ops/status` is not one of those jobs. Call it with header `x-ops-secret` set from `OPS_MONITORING_SECRET`. Do not send `OPS_MONITORING_SECRET` to the routes above, and do not send `CRON_SECRET` to the status route. Leave `GET /api/monitoring` as the public health check. Do not point a platform health check that cannot send headers at `/api/ops/status`. A successful status poll can post a short count summary to `ALERT_WEBHOOK_URL` at most once every 15 minutes per alert name.
 
 Campaign and follow-up processing also run both reconcilers for the business they touch. That does not replace a scheduler for quiet tenants.
 

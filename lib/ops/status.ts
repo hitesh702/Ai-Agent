@@ -75,7 +75,8 @@ export async function collectOperationalStatus(now = new Date()): Promise<Operat
   };
 }
 
-export async function alertOnOperationalStatus(status: OperationalStatus) {
+/** Count summaries only. No phone numbers, emails, transcripts, or secrets. */
+export function selectOperationalAlerts(status: OperationalStatus): Array<{ name: string; summary: string }> {
   const alerts: Array<{ name: string; summary: string }> = [];
   if (status.database === "down") alerts.push({ name: "database", summary: "database down" });
   if (status.signals.smtp > 0) alerts.push({ name: "smtp", summary: `smtp_failures=${status.signals.smtp}` });
@@ -92,8 +93,18 @@ export async function alertOnOperationalStatus(status: OperationalStatus) {
     alerts.push({ name: "recording_deletions", summary: `exhausted=${status.exhaustedRecordingDeletions}` });
   }
   if (status.signals.cron > 0) alerts.push({ name: "cron", summary: `cron_failures=${status.signals.cron}` });
+  return alerts;
+}
+
+/**
+ * Posts degraded counts through deliverAlert.
+ * That helper still requires a public https webhook, refuses redirects and private hosts,
+ * and suppresses the same alert name for 15 minutes. A healthy report sends nothing.
+ * This does not place calls, send product notifications, or change stored records.
+ */
+export async function alertOnOperationalStatus(status: OperationalStatus) {
   const results = [];
-  for (const alert of alerts) {
+  for (const alert of selectOperationalAlerts(status)) {
     results.push({ name: alert.name, ...(await deliverAlert(alert)) });
   }
   return results;
