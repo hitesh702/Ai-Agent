@@ -165,6 +165,20 @@ Render’s default health check is a TCP connect to `PORT`, with a 5 second limi
 
 Use the TCP check for the first deploy. After Atlas answers, `GET /api/monitoring` is the operator check. Promoting that path to the Render HTTP health check also makes a database blip restart the web process. There is no separate liveness route that returns 200 without MongoDB.
 
+## 11a. Telegram operational alerts
+
+`GET /api/ops/status` remains the authenticated status poll. `GET /api/monitoring` stays public and does not send alerts. Telegram is off unless `TELEGRAM_ALERTS_ENABLED=true`. The bot token and chat id are read only on the server. The request goes to `https://api.telegram.org` and refuses redirects. The token is not written to logs.
+
+The message is plain text: Smartcall Production Alert, environment, severity, service, failure count, timestamp in Asia/Kolkata, website, and a fixed operator action. It does not include customer names, phone numbers, email addresses, transcripts, credentials, payment data, or raw errors.
+
+The same alert names as the existing status report are covered: observed email delivery failures already recorded for SMTP and Resend, Razorpay webhook failures, Vapi failures and failed calls, cron failures, failed campaigns, follow-ups still queued after 24 hours, opt-out requests still PENDING, recording deletions that reached the attempt limit, and a database ping failure. The email count is not by itself a new Resend outage. Follow-ups inside their schedule and completed opt-outs are not alerts. A healthy poll sends nothing.
+
+One alert name is claimed in `ops_alert_claims` for 15 minutes. That claim is shared by application instances and remains after a restart. A sender that crashes keeps the name for at most 60 seconds, then another instance may send. If Telegram accepts the message, `ALERT_WEBHOOK_URL` is not also called. A timeout or network error also skips the webhook, because the message may already have been accepted, and the 15-minute cooldown still applies. A definite Telegram rejection uses the webhook once. None of this is exactly-once delivery. A failed alert delivery does not create another alert and does not change the database status.
+
+This process cannot send a Telegram message when it is stopped or unable to reach `api.telegram.org`. Render's own health check is what reports that outage. A database failure can be reported while the process is still running. If the claim collection itself cannot be written, that database alert uses a 15-minute cooldown in the current process only. Another instance can send its own copy, and a restart clears that local cooldown. Other alerts wait until the claim collection is writable.
+
+Rollback is `TELEGRAM_ALERTS_ENABLED=false` and a restart. Existing claim documents can stay. They hold alert names and timestamps, not customer data or the bot token. The webhook is used again after the stored cooldown for that name ends.
+
 ## 12. Memory
 
 This audit did not run a production build and did not measure RSS.
@@ -275,7 +289,7 @@ Render Cron Jobs are separate paid services. Two jobs, every minute, each a `POS
 4. Save the environment. Set this variable before the next deploy of a build that requires it. A production boot without a valid value refuses to start and does not print the value.
 5. Leave every cron job on header `x-cron-secret`. Those jobs are `POST /api/campaigns/process`, `POST /api/followups/process`, `POST /api/privacy/opt-outs/reconcile`, `POST /api/privacy/recording-deletions/reconcile`, `POST /api/privacy/retention/run`, and `GET /api/ops/preflight`.
 6. Point the operations monitor at `GET https://<service>.onrender.com/api/ops/status` with header `x-ops-secret`. Do not send `x-cron-secret` on that request.
-7. Leave `ALERT_WEBHOOK_URL` unset until an https endpoint outside private networks is chosen. The status route can post a short count summary there after authentication. The same alert name is sent at most once every 15 minutes.
+7. Leave `ALERT_WEBHOOK_URL` unset until an https endpoint outside private networks is chosen. The status route can post a short count summary there after authentication. The same alert name is claimed in MongoDB for 15 minutes, including after a restart. Leave `TELEGRAM_ALERTS_ENABLED=false` until `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are stored on the server. When Telegram is enabled and accepts an alert, or the request times out, the webhook is not also called. A definite rejection uses the webhook once. If this process is down, it cannot send either alert. If MongoDB is down, only the database-down alert is attempted, and its cooldown is local to that process.
 
 ## 17. CallAI branding still in the product
 

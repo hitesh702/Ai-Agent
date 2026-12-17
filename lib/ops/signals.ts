@@ -11,7 +11,7 @@ const signalSchema = new Schema(
 
 const OpsSignalModel = mongoose.models.OpsSignal || mongoose.model("OpsSignal", signalSchema);
 
-/** `smtp` counts both Hostinger SMTP and Resend HTTPS delivery failures. */
+/** `smtp` is the observed count of SMTP and Resend delivery failures. It is not a new Resend outage by itself. */
 export type OperationalSignal = "smtp" | "razorpay_webhook" | "vapi" | "cron";
 
 /** Best-effort counter. A monitoring write must not change the caller's result. */

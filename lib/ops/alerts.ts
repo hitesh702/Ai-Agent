@@ -1,4 +1,19 @@
-const COOLDOWN_MS = 15 * 60 * 1000;
+import { securityLog } from "@/lib/security/log";
+import {
+  ALERT_COOLDOWN_MS,
+  createMemoryAlertCoordinator,
+  mongoAlertCoordinator,
+  type AlertCoordinator,
+  type AlertCooldownOutcome,
+} from "@/lib/ops/alert-claim";
+import {
+  buildTelegramAlertText,
+  postTelegramMessage,
+  telegramAlertsEnabled,
+  type TelegramAlertText,
+} from "@/lib/ops/telegram";
+
+const COOLDOWN_MS = ALERT_COOLDOWN_MS;
 
 function isBlockedHost(host: string): boolean {
   const name = host.toLowerCase().replace(/^\[|\]$/g, "");
@@ -44,7 +59,7 @@ export function publicAlertUrl(raw: string | null | undefined): string | null {
 
 export type AlertResult =
   | { delivered: true }
-  | { delivered: false; reason: "not_configured" | "suppressed" | "failed" };
+  | { delivered: false; reason: "not_configured" | "suppressed" | "failed" | "ambiguous" };
 
 /**
  * Posts a short operational summary to ALERT_WEBHOOK_URL.
@@ -82,3 +97,95 @@ export async function deliverAlert(input: {
 }
 
 const alertMemory = new Map<string, number>();
+const emergencyCooldown = new Map<string, number>();
+
+type DispatchInput = {
+  name: string;
+  summary: string;
+  text: TelegramAlertText;
+  store?: Map<string, number>;
+  fetchImpl?: typeof fetch;
+  webhookUrl?: string | null;
+};
+
+/**
+ * Telegram acceptance and an ambiguous timeout or network error do not call the webhook.
+ * A timeout can mean Telegram already accepted the message.
+ * A definite Telegram rejection, or Telegram being disabled, uses the webhook once.
+ */
+async function dispatchAlert(
+  input: DispatchInput,
+  now: Date,
+): Promise<{ result: AlertResult; outcome: AlertCooldownOutcome }> {
+  const webhook = () =>
+    deliverAlert({
+      name: input.name,
+      summary: input.summary,
+      now,
+      store: input.store ?? new Map(),
+      fetchImpl: input.fetchImpl,
+      webhookUrl: input.webhookUrl,
+    });
+  if (telegramAlertsEnabled()) {
+    const telegram = await postTelegramMessage(
+      buildTelegramAlertText(input.text),
+      process.env,
+      input.fetchImpl ?? fetch,
+    );
+    if (telegram.ok) return { result: { delivered: true }, outcome: "accepted" };
+    const ambiguous = telegram.category === "timeout" || telegram.category === "network";
+    securityLog("warn", "provider.error", { action: "telegram-alert", category: telegram.category });
+    if (ambiguous) return { result: { delivered: false, reason: "ambiguous" }, outcome: "ambiguous" };
+    return { result: await webhook(), outcome: "rejected" };
+  }
+  const result = await webhook();
+  return { result, outcome: result.delivered ? "accepted" : "rejected" };
+}
+
+/**
+ * Sends one operational alert.
+ * The claim lives in ops_alert_claims and lasts across restarts.
+ * Two instances can take the same alert name only after the 60-second claim
+ * expires or the 15-minute cooldown ends. That is not an exactly-once guarantee.
+ * When the database cannot store a claim, only the database-down alert is sent,
+ * and only inside this process, at most once every 15 minutes.
+ */
+export async function deliverConfiguredAlert(input: {
+  name: string;
+  summary: string;
+  text: TelegramAlertText;
+  now?: Date;
+  store?: Map<string, number>;
+  fetchImpl?: typeof fetch;
+  webhookUrl?: string | null;
+  coordinator?: AlertCoordinator;
+  emergencyStore?: Map<string, number>;
+}): Promise<AlertResult> {
+  const now = input.now ?? new Date();
+  const coordinator = input.coordinator ?? mongoAlertCoordinator;
+  const claim = await coordinator.claim(input.name, now);
+  if (!claim.ok && claim.reason === "suppressed") return { delivered: false, reason: "suppressed" };
+  if (!claim.ok) {
+    if (input.name !== "database") return { delivered: false, reason: "failed" };
+    const store = input.emergencyStore ?? emergencyCooldown;
+    const previous = store.get(input.name) ?? 0;
+    if (now.getTime() - previous < COOLDOWN_MS) return { delivered: false, reason: "suppressed" };
+    store.set(input.name, now.getTime());
+    try {
+      return (await dispatchAlert(input, now)).result;
+    } catch {
+      return { delivered: false, reason: "ambiguous" };
+    }
+  }
+
+  try {
+    const dispatched = await dispatchAlert(input, now);
+    await coordinator.complete(input.name, claim.claimId, now, dispatched.outcome);
+    return dispatched.result;
+  } catch {
+    await coordinator.complete(input.name, claim.claimId, now, "ambiguous").catch(() => undefined);
+    return { delivered: false, reason: "ambiguous" };
+  }
+}
+
+export { createMemoryAlertCoordinator };

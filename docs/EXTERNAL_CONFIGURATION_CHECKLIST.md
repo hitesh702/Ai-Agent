@@ -19,7 +19,8 @@ Values below are names only. Do not paste live secrets into the repo, logs, or t
 | `RAZORPAY_ENV` | `test` (default) or `live`. | Required before choosing a mode. Live also needs `RAZORPAY_LIVE_STARTER_PLAN_ID` and `RAZORPAY_LIVE_GROWTH_PLAN_ID`. |
 | Razorpay key id, key secret, webhook secret, plan ids | Subscriptions. | Test and live values must not be mixed. Not exercised with real payments. |
 | `RETENTION_JOB_ENABLED` | Must be exactly `true` before the retention route deletes data. | Optional until a legal retention policy is approved. |
-| `ALERT_WEBHOOK_URL` | Optional alert destination. | Not a public health check. |
+| `ALERT_WEBHOOK_URL` | Optional generic alert destination. | Used when Telegram is disabled or Telegram returns a definite rejection. Not used after Telegram acceptance or a timeout. Not a public health check. |
+| `TELEGRAM_ALERTS_ENABLED`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Telegram operational alerts. Off unless the flag is exactly `true`. | Token and chat id stay on the server. Required at boot only when enabled. |
 | `WHATSAPP_ENABLED` and `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, `WHATSAPP_TEMPLATE_FOLLOWUP`, `WHATSAPP_TEMPLATE_APPOINTMENT` | Official WhatsApp. | Leave disabled until templates are approved. |
 | `EMAIL_PROVIDER` | `resend` or `smtp`. Blank selects Hostinger SMTP. | Set `resend` for production HTTPS mail. A Resend failure does not fall back to SMTP. |
 | `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `EMAIL_REPLY_TO` | Resend HTTPS mail. From address `noreply@mail.smartcall.in`. Reply-to `info@smartcall.in`. | Required before production boot when the provider is `resend`. The key is server-only. |
