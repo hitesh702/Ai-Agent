@@ -55,16 +55,11 @@ These routes are not on an in-process timer. An external scheduler must call the
 - [ ] A crashed sender blocks that alert name for at most 60 seconds. Another instance can send after that claim expires.
 - [ ] If MongoDB is down, only the database-down alert is attempted, and only with a 15-minute cooldown inside that process. Another instance can send its own database alert. That emergency cooldown is lost on restart. Other alerts are skipped until the claim collection is writable.
 
-## Temporary network diagnostic
+## Telegram connectivity
 
-`GET /api/ops/network-diagnostics` is off unless `OPS_NETWORK_DIAGNOSTICS_ENABLED=true`. It uses the same `x-ops-secret` header as `GET /api/ops/status`. It checks only `api.telegram.org:443` and `api.resend.com:443`. It does not read the bot token, chat id, or Resend key, and it does not send a Telegram message or an email. It does not write to MongoDB. Responses use `Cache-Control: no-store` and omit addresses, errors, and environment values. `https4` is an explicit IPv4 HTTPS GET with a 10 second budget. The other probes stay on a 3 second budget. Telegram `sendMessage` uses that same IPv4 HTTPS transport with certificate verification. It does not retry.
+Production confirmed that default Node fetch to `api.telegram.org` timed out in about 450ms while explicit IPv4 TCP connected. Render has no working IPv6, and Node's 250ms dual-stack attempt cancelled the slower IPv4 connection. `sendMessage` now uses one explicit IPv4 HTTPS request, verifies the certificate, limits the response, and waits at most 10 seconds. It does not retry. Resend is unchanged. Existing monitoring signals and `ops_alert_claims` documents are not deleted.
 
-- [ ] Leave `OPS_NETWORK_DIAGNOSTICS_ENABLED=false` except during the check.
-- [ ] Enable: set `OPS_NETWORK_DIAGNOSTICS_ENABLED=true` on the web service and restart. Do not mark it for the client build.
-- [ ] Execute once: `curl -sS -D - "https://smartcall.in/api/ops/network-diagnostics" -H "x-ops-secret: $OPS_MONITORING_SECRET"`
-- [ ] For `api.telegram.org`, compare `checks.https4` with `checks.fetch`. A passing `https4` status and a failing `fetch` confirms the IPv4 client. Do not send a Telegram message from this route.
-- [ ] Disable: set `OPS_NETWORK_DIAGNOSTICS_ENABLED=false` and restart. The route then returns 404 after the same authentication check.
-- [ ] Remove after the investigation: delete `app/api/ops/network-diagnostics/route.ts`, `lib/ops/network-diagnostics.ts`, and `lib/ops/network-diagnostics.test.ts`, remove the variable from the host and `.env.example`, and redeploy. Keep `lib/ops/network-error.ts` and the IPv4 Telegram client.
+- [ ] Remove `OPS_NETWORK_DIAGNOSTICS_ENABLED` from the host if it is still set. The temporary diagnostic route is gone. Leave `ops_signals` and `ops_alert_claims` in place.
 
 Campaign and follow-up processing also run both reconcilers for the business they touch. That does not replace a scheduler for quiet tenants.
 

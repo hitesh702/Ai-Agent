@@ -181,11 +181,11 @@ This process cannot send a Telegram message when it is stopped or unable to reac
 
 Rollback is `TELEGRAM_ALERTS_ENABLED=false` and a restart. Existing claim documents can stay. They hold alert names and timestamps, not customer data or the bot token. The webhook is used again after the stored cooldown for that name ends.
 
-## 11b. Temporary network diagnostic
+## 11b. Resolved Telegram connectivity
 
-`GET /api/ops/network-diagnostics` is a temporary check for Render, which has no shell on the free plan. It is off unless `OPS_NETWORK_DIAGNOSTICS_ENABLED=true`. Authentication is `x-ops-secret` and happens before any DNS or connection attempt. The only destinations are `api.telegram.org:443` and `api.resend.com:443`. TLS verification stays on. Redirects are not followed. The response has `Cache-Control: no-store` and contains allowlisted error codes, status codes, record counts, and durations. It does not contain addresses, credentials, or raw errors. The route does not send Telegram messages, send email, or write to MongoDB. One run at a time is allowed, and at most four runs are allowed in ten minutes. The default HTTPS and fetch probes keep a 3 second budget. `https4` is a separate credential-free GET `/` with `family: 4`, verified TLS, and its own budget of up to 10 seconds.
+On Render, DNS for `api.telegram.org` returned both IPv4 and IPv6, TCP over IPv4 connected in 431ms, and verified TLS completed in 667ms. IPv6 TCP returned `ENETUNREACH` for Telegram and for Resend. Default HTTPS and Node fetch to Telegram failed with `ETIMEDOUT` at about 450ms. The same default requests to Resend returned HTTP 200. Node 22.24.0 gives each dual-stack attempt except the last 250ms. Telegram's IPv4 connect was slower than that, so the default client cancelled it. This was not a block of the Render address and not a block of port 443.
 
-Enable the flag, restart, and call it once with `x-ops-secret`. Compare `checks.https4` with `checks.fetch` for `api.telegram.org`. Then set the flag back to `false` and restart. Remove the route, its library, its test, and the environment variable after the investigation. Removing the diagnostic does not change the IPv4 Telegram client or the claim collection.
+Production then confirmed explicit IPv4 HTTPS and a real Telegram message. `sendMessage` keeps that IPv4 client, certificate verification, a 10-second deadline, a 16 KB response limit, and no retry. The temporary `GET /api/ops/network-diagnostics` route and `OPS_NETWORK_DIAGNOSTICS_ENABLED` are removed. `lib/ops/network-error.ts` remains for allowlisted provider log codes. Historical `ops_signals` and `ops_alert_claims` records are not deleted.
 
 ## 12. Memory
 

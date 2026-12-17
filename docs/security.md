@@ -225,9 +225,9 @@ outside the server, keep 30 days, and test a restore monthly.
 - [ ] `AUTH_SECRET` 32+ random characters, stored in the host's secret manager
 - [ ] `APP_URL` set to the public HTTPS URL
 - [ ] `CRON_SECRET` set if a scheduler calls the process endpoints
-- [ ] `OPS_MONITORING_SECRET` 32+ characters, different from `CRON_SECRET` and `AUTH_SECRET`, used as `x-ops-secret` on `GET /api/ops/status`. The temporary network diagnostic uses that same header and stays off unless `OPS_NETWORK_DIAGNOSTICS_ENABLED=true`.
+- [ ] `OPS_MONITORING_SECRET` 32+ characters, different from `CRON_SECRET` and `AUTH_SECRET`, used as `x-ops-secret` on `GET /api/ops/status`.
 - [ ] `EMAIL_PROVIDER=resend` with `RESEND_API_KEY` only on the server. Authentication links use `APP_URL`. Do not enable `POST /api/test-email` in production.
-- [ ] `TELEGRAM_ALERTS_ENABLED` stays false until `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are set on the server. There is no public Telegram webhook. `ops_alert_claims` stores alert names and claim times only. Telegram uses explicit IPv4 HTTPS and verifies the certificate. A provider log may include an allowlisted network code, not the token, chat id, or error text.
+- [ ] `TELEGRAM_ALERTS_ENABLED` stays false until `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are set on the server. There is no public Telegram webhook. `ops_alert_claims` stores alert names and claim times only. Telegram uses explicit IPv4 HTTPS and verifies the certificate. The earlier production timeout was Node's 250ms dual-stack attempt while IPv6 was unreachable; explicit IPv4 delivery is verified. A provider log may include an allowlisted network code, not the token, chat id, or error text.
 - [ ] Confirm how the host sets `X-Forwarded-For`, then set `TRUSTED_PROXY_HOPS`
 - [ ] Managed database with automated backups and a tested restore
 - [ ] Logs shipped and alerts on login failures, webhook rejections and 5xx

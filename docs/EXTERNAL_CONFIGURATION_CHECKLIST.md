@@ -11,7 +11,7 @@ Values below are names only. Do not paste live secrets into the repo, logs, or t
 | `SUPPRESSION_HMAC_VERSION` | Current key version. | Required with the secret. |
 | `SUPPRESSION_HMAC_PREVIOUS` | `version:secret` pairs for old keys. | Keep during rotation. |
 | `CRON_SECRET` | Scheduler header `x-cron-secret`. At least 16 characters. | Required for unattended jobs. |
-| `OPS_MONITORING_SECRET` | Header `x-ops-secret` for `GET /api/ops/status`. The same header also covers the temporary `GET /api/ops/network-diagnostics` route. At least 32 characters and different from `CRON_SECRET` and `AUTH_SECRET`. | Required before production boot. Does not authorize scheduler jobs. |
+| `OPS_MONITORING_SECRET` | Header `x-ops-secret` for `GET /api/ops/status`. At least 32 characters and different from `CRON_SECRET` and `AUTH_SECRET`. | Required before production boot. Does not authorize scheduler jobs. |
 | `TRUSTED_PROXY_HOPS` | How many proxies append `X-Forwarded-For`. | Leave empty until the host is verified. |
 | `VAPI_API_KEY` | Vapi API. | Required for real calls. Not used by tests. |
 | `VAPI_PHONE_NUMBER_ID` | Outbound number. | Required for real calls. Indian mobile calling is not assumed. |
@@ -20,8 +20,7 @@ Values below are names only. Do not paste live secrets into the repo, logs, or t
 | Razorpay key id, key secret, webhook secret, plan ids | Subscriptions. | Test and live values must not be mixed. Not exercised with real payments. |
 | `RETENTION_JOB_ENABLED` | Must be exactly `true` before the retention route deletes data. | Optional until a legal retention policy is approved. |
 | `ALERT_WEBHOOK_URL` | Optional generic alert destination. | Used when Telegram is disabled or Telegram returns a definite rejection. Not used after Telegram acceptance or a timeout. Not a public health check. |
-| `TELEGRAM_ALERTS_ENABLED`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Telegram operational alerts. Off unless the flag is exactly `true`. | Token and chat id stay on the server. Required at boot only when enabled. |
-| `OPS_NETWORK_DIAGNOSTICS_ENABLED` | Temporary fixed-host connectivity check. Off unless exactly `true`. | Does not read Telegram or Resend credentials. Disable and remove the route after the check. |
+| `TELEGRAM_ALERTS_ENABLED`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Telegram operational alerts. Off unless the flag is exactly `true`. Delivery is one explicit IPv4 HTTPS request with certificate verification. | Token and chat id stay on the server. Required at boot only when enabled. |
 | `WHATSAPP_ENABLED` and `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, `WHATSAPP_TEMPLATE_FOLLOWUP`, `WHATSAPP_TEMPLATE_APPOINTMENT` | Official WhatsApp. | Leave disabled until templates are approved. |
 | `EMAIL_PROVIDER` | `resend` or `smtp`. Blank selects Hostinger SMTP. | Set `resend` for production HTTPS mail. A Resend failure does not fall back to SMTP. |
 | `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `EMAIL_REPLY_TO` | Resend HTTPS mail. From address `noreply@mail.smartcall.in`. Reply-to `info@smartcall.in`. | Required before production boot when the provider is `resend`. The key is server-only. |
