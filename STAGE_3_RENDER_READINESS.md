@@ -179,6 +179,12 @@ This process cannot send a Telegram message when it is stopped or unable to reac
 
 Rollback is `TELEGRAM_ALERTS_ENABLED=false` and a restart. Existing claim documents can stay. They hold alert names and timestamps, not customer data or the bot token. The webhook is used again after the stored cooldown for that name ends.
 
+## 11b. Temporary network diagnostic
+
+`GET /api/ops/network-diagnostics` is a temporary check for Render, which has no shell on the free plan. It is off unless `OPS_NETWORK_DIAGNOSTICS_ENABLED=true`. Authentication is `x-ops-secret` and happens before any DNS or connection attempt. The only destinations are `api.telegram.org:443` and `api.resend.com:443`. TLS verification stays on. Redirects are not followed. The response has `Cache-Control: no-store` and contains allowlisted error codes, status codes, record counts, and durations. It does not contain addresses, credentials, or raw errors. The route does not send Telegram messages, send email, or write to MongoDB. One run at a time is allowed, and at most four runs are allowed in ten minutes.
+
+Enable the flag, restart, and call it once with `x-ops-secret`. Then set the flag back to `false` and restart. Remove the route, its library, its test, and the environment variable after the investigation. Alert delivery is unchanged.
+
 ## 12. Memory
 
 This audit did not run a production build and did not measure RSS.
