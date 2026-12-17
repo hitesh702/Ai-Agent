@@ -2,8 +2,10 @@ import dns from "node:dns";
 import https from "node:https";
 import net from "node:net";
 import tls from "node:tls";
+import { isAllowlistedNetworkCode, networkErrorCode } from "@/lib/ops/network-error";
 
 const CHECK_MS = 3_000;
+const IPV4_HTTPS_MS = 10_000;
 const OVERALL_MS = 12_000;
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_RUNS = 4;
@@ -15,28 +17,7 @@ const DESTINATIONS = [
 
 type FixedHost = (typeof DESTINATIONS)[number]["host"];
 
-const ALLOWED_CODES = new Set([
-  "ENOTFOUND",
-  "ENODATA",
-  "EAI_AGAIN",
-  "ECONNREFUSED",
-  "ECONNRESET",
-  "ETIMEDOUT",
-  "EHOSTUNREACH",
-  "ENETUNREACH",
-  "EPIPE",
-  "ECONNABORTED",
-  "UND_ERR_CONNECT_TIMEOUT",
-  "UND_ERR_SOCKET",
-  "UND_ERR_HEADERS_TIMEOUT",
-  "UND_ERR_BODY_TIMEOUT",
-  "ERR_TLS_CERT_ALTNAME_INVALID",
-  "CERT_HAS_EXPIRED",
-  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
-  "DEPTH_ZERO_SELF_SIGNED_CERT",
-  "REDIRECT_REFUSED",
-  "DEADLINE",
-]);
+export { networkErrorCode };
 
 export type NetworkCheck =
   | { ok: true; durationMs: number; records?: number; status?: number }
@@ -54,6 +35,7 @@ export type NetworkDiagnosticReport = {
       tcp6: NetworkCheck;
       tls: NetworkCheck;
       https: NetworkCheck;
+      https4: NetworkCheck;
       fetch: NetworkCheck;
     };
   }>;
@@ -65,20 +47,13 @@ export type NetworkDiagnosticDeps = {
   tcp: (host: FixedHost, port: 443, family: 4 | 6, signal: AbortSignal) => Promise<void>;
   tls: (host: FixedHost, port: 443, signal: AbortSignal) => Promise<void>;
   httpsStatus: (host: FixedHost, port: 443, signal: AbortSignal) => Promise<number>;
+  https4Status: (host: FixedHost, port: 443, signal: AbortSignal) => Promise<number>;
   fetchImpl: typeof fetch;
 };
 
 /** Off unless the flag is exactly true. Credentials are not read. */
 export function networkDiagnosticsEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.OPS_NETWORK_DIAGNOSTICS_ENABLED?.trim().toLowerCase() === "true";
-}
-
-/** Allowlisted code only. The message, stack, and cause text are never returned. */
-export function networkErrorCode(error: unknown): string {
-  if (isRedirectRefusal(error)) return "REDIRECT_REFUSED";
-  if (error instanceof Error && error.name === "TimeoutError") return "ETIMEDOUT";
-  const code = readCode(error);
-  return ALLOWED_CODES.has(code) ? code : "unlisted";
 }
 
 const timestamps: number[] = [];
@@ -103,15 +78,16 @@ export function resetNetworkDiagnosticGuard(): void {
   inFlight = false;
 }
 
-export const networkDiagnosticRuntime: { deps: NetworkDiagnosticDeps } = {
+export const networkDiagnosticRuntime: { deps: NetworkDiagnosticDeps; ipv4HttpsMs: number } = {
   deps: defaultDeps(),
+  ipv4HttpsMs: IPV4_HTTPS_MS,
 };
 
 export async function runNetworkDiagnostics(deps = networkDiagnosticRuntime.deps): Promise<NetworkDiagnosticReport> {
   const parent = AbortSignal.timeout(OVERALL_MS);
   const destinations = await Promise.all(
     DESTINATIONS.map(async (destination) => {
-      const [dns4, dns6, tcp4, tcp6, tlsCheck, httpsCheck, fetchCheck] = await Promise.all([
+      const [dns4, dns6, tcp4, tcp6, tlsCheck, httpsCheck, https4Check, fetchCheck] = await Promise.all([
         runCheck(parent, async () => ({ ok: true as const, records: (await deps.resolve4(destination.host)).length })),
         runCheck(parent, async () => ({ ok: true as const, records: (await deps.resolve6(destination.host)).length })),
         runCheck(parent, async (signal) => {
@@ -130,6 +106,10 @@ export async function runNetworkDiagnostics(deps = networkDiagnosticRuntime.deps
           ok: true as const,
           status: statusCode(await deps.httpsStatus(destination.host, destination.port, signal)),
         })),
+        runBoundedCheck(parent, networkDiagnosticRuntime.ipv4HttpsMs, async (signal) => ({
+          ok: true as const,
+          status: statusCode(await deps.https4Status(destination.host, destination.port, signal)),
+        })),
         runCheck(parent, async (signal) => ({
           ok: true as const,
           status: statusCode(await fixedFetch(deps.fetchImpl, destination.host, signal)),
@@ -138,7 +118,7 @@ export async function runNetworkDiagnostics(deps = networkDiagnosticRuntime.deps
       return {
         host: destination.host,
         port: 443 as const,
-        checks: { dns4, dns6, tcp4, tcp6, tls: tlsCheck, https: httpsCheck, fetch: fetchCheck },
+        checks: { dns4, dns6, tcp4, tcp6, tls: tlsCheck, https: httpsCheck, https4: https4Check, fetch: fetchCheck },
       };
     }),
   );
@@ -151,18 +131,33 @@ function defaultDeps(): NetworkDiagnosticDeps {
     resolve6: (host) => dns.promises.resolve6(host),
     tcp: connectTcp,
     tls: connectTls,
-    httpsStatus: requestHttps,
+    httpsStatus: (host, port, signal) => requestHttps(host, port, signal, { timeoutMs: CHECK_MS }),
+    https4Status: (host, port, signal) =>
+      requestHttps(host, port, signal, { family: 4, timeoutMs: networkDiagnosticRuntime.ipv4HttpsMs }),
     fetchImpl: globalThis.fetch,
   };
 }
 
-async function runCheck(
+function runCheck(
   parent: AbortSignal,
+  work: (signal: AbortSignal) => Promise<{ ok: true; records?: number; status?: number }>,
+): Promise<NetworkCheck> {
+  return runBoundedCheck(parent, CHECK_MS, work);
+}
+
+/**
+ * The shared probes use a 3 second budget. Explicit IPv4 HTTPS uses its own
+ * budget, up to 10 seconds, so a slow IPv4 handshake is not cut off with them.
+ * A failure before that budget keeps the socket's own allowlisted code.
+ */
+async function runBoundedCheck(
+  parent: AbortSignal,
+  budgetMs: number,
   work: (signal: AbortSignal) => Promise<{ ok: true; records?: number; status?: number }>,
 ): Promise<NetworkCheck> {
   const started = Date.now();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), CHECK_MS);
+  const timer = setTimeout(() => controller.abort(), budgetMs);
   const onParent = () => controller.abort();
   if (!parent.aborted) parent.addEventListener("abort", onParent, { once: true });
   try {
@@ -234,7 +229,7 @@ function connectTls(host: FixedHost, port: 443, signal: AbortSignal): Promise<vo
     socket.once("secureConnect", () => {
       if (!socket.authorized) {
         const reason = socket.authorizationError;
-        const code = typeof reason === "string" && ALLOWED_CODES.has(reason) ? reason : "UNABLE_TO_VERIFY_LEAF_SIGNATURE";
+        const code = typeof reason === "string" && isAllowlistedNetworkCode(reason) ? reason : "UNABLE_TO_VERIFY_LEAF_SIGNATURE";
         finish(Object.assign(new Error("tls"), { code }));
         return;
       }
@@ -246,17 +241,23 @@ function connectTls(host: FixedHost, port: 443, signal: AbortSignal): Promise<vo
   });
 }
 
-function requestHttps(host: FixedHost, port: 443, signal: AbortSignal): Promise<number> {
+function requestHttps(
+  host: FixedHost,
+  port: 443,
+  signal: AbortSignal,
+  options: { family?: 4; timeoutMs: number },
+): Promise<number> {
   return new Promise((resolve, reject) => {
     const request = https.request(
       {
         host,
         port,
+        ...(options.family === 4 ? { family: 4 as const } : {}),
         method: "GET",
         path: "/",
         servername: host,
         rejectUnauthorized: true,
-        timeout: CHECK_MS,
+        timeout: options.timeoutMs,
         headers: { accept: "*/*" },
       },
       (response) => {
@@ -281,13 +282,3 @@ function requestHttps(host: FixedHost, port: 443, signal: AbortSignal): Promise<
   });
 }
 
-function readCode(error: unknown): string {
-  if (!error || typeof error !== "object") return "";
-  if ("code" in error && typeof error.code === "string") return error.code;
-  if ("cause" in error) return readCode(error.cause);
-  return "";
-}
-
-function isRedirectRefusal(error: unknown): boolean {
-  return error instanceof Error && error.message.startsWith("redirect mode is set to error");
-}

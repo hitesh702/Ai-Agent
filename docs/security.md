@@ -227,7 +227,7 @@ outside the server, keep 30 days, and test a restore monthly.
 - [ ] `CRON_SECRET` set if a scheduler calls the process endpoints
 - [ ] `OPS_MONITORING_SECRET` 32+ characters, different from `CRON_SECRET` and `AUTH_SECRET`, used as `x-ops-secret` on `GET /api/ops/status`. The temporary network diagnostic uses that same header and stays off unless `OPS_NETWORK_DIAGNOSTICS_ENABLED=true`.
 - [ ] `EMAIL_PROVIDER=resend` with `RESEND_API_KEY` only on the server. Authentication links use `APP_URL`. Do not enable `POST /api/test-email` in production.
-- [ ] `TELEGRAM_ALERTS_ENABLED` stays false until `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are set on the server. There is no public Telegram webhook. `ops_alert_claims` stores alert names and claim times only.
+- [ ] `TELEGRAM_ALERTS_ENABLED` stays false until `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are set on the server. There is no public Telegram webhook. `ops_alert_claims` stores alert names and claim times only. Telegram uses explicit IPv4 HTTPS and verifies the certificate. A provider log may include an allowlisted network code, not the token, chat id, or error text.
 - [ ] Confirm how the host sets `X-Forwarded-For`, then set `TRUSTED_PROXY_HOPS`
 - [ ] Managed database with automated backups and a tested restore
 - [ ] Logs shipped and alerts on login failures, webhook rejections and 5xx
