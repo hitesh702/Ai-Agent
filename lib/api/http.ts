@@ -1,10 +1,10 @@
-import { timingSafeEqual } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { ZodError, type ZodSchema } from "zod";
 import { getSession, type SessionPayload } from "@/lib/auth/session";
 import { getCurrentTenant } from "@/lib/auth/tenant";
 import { describeError, securityLog } from "@/lib/security/log";
+import { timingSafeSecretEqual } from "@/lib/security/monitoring-secret";
 import { idSchema } from "./schemas";
 import { ApiError } from "./errors";
 
@@ -107,9 +107,7 @@ export function hasValidCronSecret(request: Request): boolean {
   const expected = process.env.CRON_SECRET?.trim();
   const provided = request.headers.get("x-cron-secret");
   if (!expected || !provided) return false;
-  const a = Buffer.from(expected);
-  const b = Buffer.from(provided);
-  const valid = a.length === b.length && timingSafeEqual(a, b);
+  const valid = timingSafeSecretEqual(expected, provided);
   if (!valid) securityLog("warn", "cron.rejected", { path: new URL(request.url).pathname });
   return valid;
 }

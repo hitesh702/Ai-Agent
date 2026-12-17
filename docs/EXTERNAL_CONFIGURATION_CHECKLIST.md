@@ -11,6 +11,7 @@ Values below are names only. Do not paste live secrets into the repo, logs, or t
 | `SUPPRESSION_HMAC_VERSION` | Current key version. | Required with the secret. |
 | `SUPPRESSION_HMAC_PREVIOUS` | `version:secret` pairs for old keys. | Keep during rotation. |
 | `CRON_SECRET` | Scheduler header `x-cron-secret`. At least 16 characters. | Required for unattended jobs. |
+| `OPS_MONITORING_SECRET` | Header `x-ops-secret` for `GET /api/ops/status` only. At least 32 characters and different from `CRON_SECRET` and `AUTH_SECRET`. | Required before production boot. Does not authorize scheduler jobs. |
 | `TRUSTED_PROXY_HOPS` | How many proxies append `X-Forwarded-For`. | Leave empty until the host is verified. |
 | `VAPI_API_KEY` | Vapi API. | Required for real calls. Not used by tests. |
 | `VAPI_PHONE_NUMBER_ID` | Outbound number. | Required for real calls. Indian mobile calling is not assumed. |
