@@ -42,7 +42,18 @@ These routes are not on an in-process timer. An external scheduler must call the
 - [ ] `POST /api/privacy/retention/run` only after `RETENTION_JOB_ENABLED=true` and a written retention decision. Until then the route returns skipped.
 - [ ] `GET /api/ops/preflight` with `x-cron-secret` and review any `manual_review` row. Do not drop indexes from that report.
 
-`GET /api/ops/status` is not one of those jobs. Call it with header `x-ops-secret` set from `OPS_MONITORING_SECRET`. Do not send `OPS_MONITORING_SECRET` to the routes above, and do not send `CRON_SECRET` to the status route. Leave `GET /api/monitoring` as the public health check. Do not point a platform health check that cannot send headers at `/api/ops/status`. A successful status poll can post a short count summary to `ALERT_WEBHOOK_URL` at most once every 15 minutes per alert name.
+`GET /api/ops/status` is not one of those jobs. Call it with header `x-ops-secret` set from `OPS_MONITORING_SECRET`. Do not send `OPS_MONITORING_SECRET` to the routes above, and do not send `CRON_SECRET` to the status route. Leave `GET /api/monitoring` as the public health check. Do not point a platform health check that cannot send headers at `/api/ops/status`. A successful status poll can post a short count summary to `ALERT_WEBHOOK_URL`. The same alert name is claimed in `ops_alert_claims` for 15 minutes, and that claim survives a restart. When `TELEGRAM_ALERTS_ENABLED=true`, that poll sends one Telegram message instead. Telegram acceptance does not also call the webhook. A timeout or network error does not call the webhook either, because Telegram may already have accepted the message. A definite Telegram rejection uses the webhook once. This is not exactly-once delivery.
+
+## Telegram alerts
+
+- [ ] Leave `TELEGRAM_ALERTS_ENABLED=false` until the bot token and private chat id are in the host secret store.
+- [ ] Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` only on the server. Do not put them in a client variable or a request URL that gets logged.
+- [ ] Production boot fails if alerts are enabled and either value is missing or invalid. The error does not include the token or chat id.
+- [ ] After deploy, and only with approval, run `npx tsx scripts/send-telegram-test.ts --confirm send-one`. It sends one synthetic message and writes nothing to the database.
+- [ ] Rollback: set `TELEGRAM_ALERTS_ENABLED=false` and restart. After the stored 15-minute cooldown for an alert name ends, `ALERT_WEBHOOK_URL` is used again. Leave `ops_alert_claims` in place. Those documents contain alert names and timestamps, not customer data or the bot token.
+- [ ] If the Render process is offline, the application cannot send a Telegram alert. Use the host's own uptime check for that case.
+- [ ] A crashed sender blocks that alert name for at most 60 seconds. Another instance can send after that claim expires.
+- [ ] If MongoDB is down, only the database-down alert is attempted, and only with a 15-minute cooldown inside that process. Another instance can send its own database alert. That emergency cooldown is lost on restart. Other alerts are skipped until the claim collection is writable.
 
 Campaign and follow-up processing also run both reconcilers for the business they touch. That does not replace a scheduler for quiet tenants.
 

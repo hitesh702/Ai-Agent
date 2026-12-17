@@ -101,7 +101,7 @@ servers with separate databases, move the counters to a shared store such as Red
 - Secrets are only read on the server: `DATABASE_URL`, `AUTH_SECRET`,
   `SUPPRESSION_HMAC_SECRET`, `VAPI_API_KEY`, `VAPI_PHONE_NUMBER_ID`,
   `OPENAI_API_KEY`, `CRON_SECRET`, `OPS_MONITORING_SECRET`, `RESEND_API_KEY`,
-  `SMTP_PASS`.
+  `SMTP_PASS`, `TELEGRAM_BOT_TOKEN`.
 - There are no `NEXT_PUBLIC_*` variables. Never put a secret in one; anything
   `NEXT_PUBLIC_` is copied into the browser bundle.
 - `.env*` files and `prisma/dev.db` are git-ignored. `.env.example` only has
@@ -227,6 +227,7 @@ outside the server, keep 30 days, and test a restore monthly.
 - [ ] `CRON_SECRET` set if a scheduler calls the process endpoints
 - [ ] `OPS_MONITORING_SECRET` 32+ characters, different from `CRON_SECRET` and `AUTH_SECRET`, used only as `x-ops-secret` on `GET /api/ops/status`
 - [ ] `EMAIL_PROVIDER=resend` with `RESEND_API_KEY` only on the server. Authentication links use `APP_URL`. Do not enable `POST /api/test-email` in production.
+- [ ] `TELEGRAM_ALERTS_ENABLED` stays false until `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are set on the server. There is no public Telegram webhook. `ops_alert_claims` stores alert names and claim times only.
 - [ ] Confirm how the host sets `X-Forwarded-For`, then set `TRUSTED_PROXY_HOPS`
 - [ ] Managed database with automated backups and a tested restore
 - [ ] Logs shipped and alerts on login failures, webhook rejections and 5xx

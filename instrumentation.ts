@@ -7,6 +7,7 @@ import { configuredOpsMonitoringSecret } from "@/lib/security/monitoring-secret"
 import { validateRazorpayKeys } from "@/lib/billing/razorpay/environment";
 import { databaseNameFromUri, productionStartupDatabaseError } from "@/lib/db/database-name";
 import { productionEmailConfigurationError } from "@/lib/email/provider";
+import { productionTelegramConfigurationError } from "@/lib/ops/telegram";
 
 function requireSecret(name: string, minLength: number) {
   const value = process.env[name]?.trim() ?? "";
@@ -56,6 +57,8 @@ export async function register() {
   }
   const emailError = productionEmailConfigurationError();
   if (emailError) throw new Error(emailError);
+  const telegramError = productionTelegramConfigurationError();
+  if (telegramError) throw new Error(telegramError);
 
   if (process.env.RAZORPAY_DIAGNOSTICS === "true") {
     try {

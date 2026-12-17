@@ -17,6 +17,7 @@
   "lib/privacy/deletion.integration.test.ts",
   "lib/privacy/recording-deletion.integration.test.ts",
   "lib/ops/readiness.integration.test.ts",
+  "lib/ops/alert-claim.integration.test.ts",
   "lib/security/public-abuse.integration.test.ts",
   "lib/privacy/consent.integration.test.ts",
   "lib/security/phase1-remediation.test.ts",

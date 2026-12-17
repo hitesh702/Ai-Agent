@@ -183,6 +183,7 @@ describe("operations status authentication", () => {
     };
     const alerts = selectOperationalAlerts(degraded);
     const encoded = JSON.stringify(alerts);
+    assert.match(encoded, /observed_email_failures=2/);
     assert.match(encoded, /failed_campaigns=5/);
     assert.match(encoded, /stuck_followups=6/);
     assert.equal(encoded.includes(OPS), false);
