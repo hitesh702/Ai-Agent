@@ -118,11 +118,15 @@ Required for the product to function, not all checked at boot:
 | `VAPI_ORG_ID` | Server only. Browser voice tests. |
 | `VAPI_PHONE_NUMBER_ID` | Outbound calls. |
 | `TELEPHONY_PROVIDER` | `vapi` |
-| `SMTP_HOST` | `smtp.hostinger.com` |
+| `EMAIL_PROVIDER` | `resend` for production HTTPS mail. `smtp` or blank keeps Hostinger. |
+| `RESEND_API_KEY` | Server only. At least 32 characters. Required at boot when the provider is `resend`. |
+| `RESEND_FROM_EMAIL` | `noreply@mail.smartcall.in` on the verified domain. Display name is Smartcall. |
+| `EMAIL_REPLY_TO` | `info@smartcall.in`. Optional. Invalid values fail boot when set. |
+| `SMTP_HOST` | `smtp.hostinger.com`. Keep this for rollback. |
 | `SMTP_PORT` | `465` |
 | `SMTP_SECURE` | `true` |
 | `SMTP_USER` | `info@smartcall.in` |
-| `SMTP_PASS` | Mailbox password. |
+| `SMTP_PASS` | Mailbox password. Required at boot only when the provider is `smtp`. |
 | `EMAIL_FROM` | `Smartcall <info@smartcall.in>` |
 | `SUPPORT_INBOX` | `info@smartcall.in` |
 
@@ -184,6 +188,30 @@ Render’s current outbound rules, from the free-plan docs and the 16 September 
 | 587 | Blocked | Allowed |
 
 A free service will time out on `smtp.hostinger.com:465`. The failure looks like a network error, not a wrong password. Hostinger SMTP from this app requires a paid Render instance. Port 465 and `SMTP_SECURE=true` stay as they are. Do not switch to port 25.
+
+## 13a. Resend HTTPS mail
+
+Production mail uses Resend over HTTPS so it does not depend on Render's SMTP ports. Set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL=noreply@mail.smartcall.in`, and `EMAIL_REPLY_TO=info@smartcall.in` on the Render web service. Do not mark the API key for the client build. Keep the Hostinger mailbox and `SMTP_*` values.
+
+`register()` checks the selected provider. A missing Resend key, a short key, an invalid sender, or an invalid reply-to stops production boot. The error text does not include the key. Build time skips this check. Blank `EMAIL_PROVIDER` still means SMTP, and then boot requires the four SMTP settings.
+
+The sender display name is Smartcall. Welcome, email verification, password reset, payment, subscription, and contact mail keep their current templates. Verification and reset links use `APP_URL`. Appointment and follow-up notifications are WhatsApp and are not sent as email.
+
+Resend acceptance returns a message id. That is not inbox delivery. Retries reuse one `Idempotency-Key`. At most three attempts run, and only for timeouts, network errors, rate limits, and temporary provider errors. SMTP is not retried, because it has no idempotency key. A failed Resend request is not sent again through Hostinger.
+
+Logs store `provider` and a category: `authentication`, `rate_limit`, `network`, `timeout`, `rejected`, `unavailable`, or `configuration`. They do not store the API key, tokens, message bodies, or recipient addresses. Failures still increment the existing `smtp` counter so current alerts keep working. `GET /api/monitoring` stays public. `GET /api/ops/status` still requires `OPS_MONITORING_SECRET`. Cron authentication is unchanged.
+
+Deployment sequence:
+
+1. Confirm `mail.smartcall.in` is verified in Resend and DNS has SPF, DKIM, and DMARC.
+2. Add the Resend variables on the Render service. Leave Hostinger variables in place.
+3. Deploy this build. Boot fails closed if the selected provider is incomplete.
+4. Send one approved test: `npx tsx scripts/send-resend-test.ts --to <address> --confirm send-one`. Do not run it until the recipient and the send are approved. It writes nothing to MongoDB.
+5. Read the message id. Then check the inbox separately.
+
+Rollback: set `EMAIL_PROVIDER=smtp` or remove it, then restart. No database migration is involved. The previous SMTP code path remains in the build.
+
+Limitations: provider acceptance is not delivery confirmation. Resend retries cannot repair an email that Resend accepted and then dropped later. The manual script sends one real message when confirmed, so automated tests do not run it. `POST /api/test-email` stays disabled unless `ENABLE_EMAIL_DIAGNOSTICS=true`, and it is not a public test route. Appointment and follow-up email were not added.
 
 ## 14. MongoDB isolation
 

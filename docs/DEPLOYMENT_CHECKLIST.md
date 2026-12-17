@@ -11,7 +11,17 @@ Do not deploy this working tree until the full Node 22.24.0 verification passes 
 - [ ] Leave `TRUSTED_PROXY_HOPS` empty until the host's `X-Forwarded-For` behavior is observed. Then set the hop count. Do not guess Render.
 - [ ] Set `CRON_SECRET` to at least 16 characters.
 - [ ] Set `OPS_MONITORING_SECRET` to at least 32 characters. It must be different from `CRON_SECRET` and `AUTH_SECRET`. Generate it in the host secret store. Do not commit it.
-- [ ] Point webhooks at `https://<host>` using `APP_URL`.
+- [ ] Point webhooks at `https://<host>` using `APP_URL`. Authentication links use that same origin.
+- [ ] Set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` (32+ characters), and `RESEND_FROM_EMAIL=noreply@mail.smartcall.in`. Set `EMAIL_REPLY_TO=info@smartcall.in`. Keep the Hostinger `SMTP_*` and `EMAIL_FROM` values in place for rollback. Do not put the API key in the client bundle.
+
+## Email
+
+- [ ] In Resend, confirm the domain `mail.smartcall.in` is verified and SPF, DKIM, and DMARC are published.
+- [ ] Deploy with `EMAIL_PROVIDER=resend`. Production boot refuses a missing or short Resend key, an invalid sender, or an invalid reply-to. It does not open a mailbox connection during boot.
+- [ ] After deploy, send one message only with approval: `npx tsx scripts/send-resend-test.ts --to <your-address> --confirm send-one`. The script prints provider acceptance and a message id. It does not write to the database. Inbox delivery is a separate check.
+- [ ] Rollback without a code change: set `EMAIL_PROVIDER=smtp` (or remove it) and restart. Hostinger SMTP is unchanged. Do not leave both providers trying to send the same product event; the app uses only the selected provider.
+- [ ] Leave `ENABLE_EMAIL_DIAGNOSTICS` unset. Do not point a public monitor at `POST /api/test-email`.
+- [ ] `GET /api/monitoring` stays public and minimal. Email failures still increment the existing `smtp` counter, for both SMTP and Resend, and `GET /api/ops/status` still requires `OPS_MONITORING_SECRET`.
 
 ## Database
 

@@ -79,7 +79,9 @@ export async function collectOperationalStatus(now = new Date()): Promise<Operat
 export function selectOperationalAlerts(status: OperationalStatus): Array<{ name: string; summary: string }> {
   const alerts: Array<{ name: string; summary: string }> = [];
   if (status.database === "down") alerts.push({ name: "database", summary: "database down" });
-  if (status.signals.smtp > 0) alerts.push({ name: "smtp", summary: `smtp_failures=${status.signals.smtp}` });
+  if (status.signals.smtp > 0) {
+    alerts.push({ name: "smtp", summary: `smtp_failures=${status.signals.smtp}` });
+  }
   if (status.signals.razorpay_webhook > 0) {
     alerts.push({ name: "razorpay_webhook", summary: `webhook_failures=${status.signals.razorpay_webhook}` });
   }

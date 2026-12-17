@@ -1,84 +1,35 @@
+import { isDeliverableAddress } from "@/lib/email/address";
+import { EmailDeliveryError, isEmailConfigurationError } from "@/lib/email/errors";
+import { selectedEmailProvider } from "@/lib/email/provider";
+import { sendViaResend } from "@/lib/email/resend-http";
+import { sendViaSmtp } from "@/lib/email/smtp";
+import type { SendEmailInput, SendEmailResult } from "@/lib/email/types";
 
-import nodemailer from "nodemailer";
+export { isDeliverableAddress } from "@/lib/email/address";
+export type { SendEmailInput, SendEmailResult } from "@/lib/email/types";
 
-type SendEmailInput = {
-  to: string;
-  subject: string;
-  html: string;
-  text?: string;
-};
-
-/** Reject header injection and addresses the mailer cannot deliver. */
-export function isDeliverableAddress(value: string): boolean {
-  const address = value.trim();
-  if (address.length < 3 || address.length > 254) return false;
-  if (/[\r\n]/.test(address) || /\s/.test(address)) return false;
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address);
-}
-
-function getEmailConfig() {
-  const host = process.env.SMTP_HOST;
-  const port = Number(process.env.SMTP_PORT || 465);
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
-  const from = process.env.EMAIL_FROM;
-  const secure = process.env.SMTP_SECURE !== "false";
-
-  if (!host || !user || !pass || !from) {
-    throw new Error("SMTP email service is not configured");
-  }
-
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error("Invalid SMTP port configuration");
-  }
-
-  return { host, port, user, pass, from, secure };
-}
-
-export async function sendEmail(input: SendEmailInput) {
+function assertEmailInput(input: SendEmailInput) {
   if (!isDeliverableAddress(input.to) || !input.subject.trim() || /[\r\n]/.test(input.subject) || !input.html) {
     throw new Error("Invalid email input");
   }
+}
 
-  const config = getEmailConfig();
-  if (!isDeliverableAddress(config.from.replace(/^.*</, "").replace(/>$/, "").trim()) && !isDeliverableAddress(config.from)) {
-    throw new Error("Invalid email input");
-  }
-
-  const transporter = nodemailer.createTransport({
-    host: config.host,
-    port: config.port,
-    secure: config.secure,
-    auth: {
-      user: config.user,
-      pass: config.pass,
-    },
-    connectionTimeout: 15000,
-    greetingTimeout: 15000,
-    socketTimeout: 20000,
-  });
-
+/**
+ * Sends with the provider selected by EMAIL_PROVIDER.
+ * A Resend failure is not retried through SMTP.
+ * The returned id is provider acceptance, not inbox delivery.
+ */
+export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult> {
+  assertEmailInput(input);
+  const provider = selectedEmailProvider();
   try {
-    const result = await transporter.sendMail({
-      from: config.from,
-      to: input.to,
-      subject: input.subject,
-      html: input.html,
-      text: input.text,
-    });
-
-    if (!result.messageId) {
-      throw new Error("Email provider returned no message ID");
-    }
-
-    return { id: result.messageId };
+    if (provider === "resend") return await sendViaResend(input);
+    return await sendViaSmtp(input);
   } catch (error) {
-    console.error("[email] SMTP delivery failed", {
-      name: error instanceof Error ? error.name : "Error",
-    });
-
-    throw new Error("Unable to send email");
-  } finally {
-    transporter.close();
+    if (isEmailConfigurationError(error)) throw error;
+    const category = error instanceof EmailDeliveryError ? error.category : "rejected";
+    const failedProvider = error instanceof EmailDeliveryError ? error.provider : provider;
+    console.error("[email] delivery failed", { provider: failedProvider, category });
+    throw new EmailDeliveryError("Unable to send email", category, failedProvider);
   }
 }

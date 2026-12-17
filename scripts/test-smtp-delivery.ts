@@ -8,6 +8,8 @@
 import "dotenv/config";
 import { isDeliverableAddress, sendEmail } from "../lib/email/resend";
 
+process.env.EMAIL_PROVIDER = "smtp";
+
 const SUBJECT = "Smartcall.in — Email Delivery Test";
 
 const TEXT = `Hello,

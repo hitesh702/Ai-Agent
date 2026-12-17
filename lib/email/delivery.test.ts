@@ -17,7 +17,19 @@ import {
   welcomeEmail,
 } from "./templates";
 
-const KEYS = ["SMTP_HOST", "SMTP_PORT", "SMTP_SECURE", "SMTP_USER", "SMTP_PASS", "EMAIL_FROM", "SUPPORT_INBOX"] as const;
+const KEYS = [
+  "SMTP_HOST",
+  "SMTP_PORT",
+  "SMTP_SECURE",
+  "SMTP_USER",
+  "SMTP_PASS",
+  "EMAIL_FROM",
+  "SUPPORT_INBOX",
+  "EMAIL_PROVIDER",
+  "RESEND_API_KEY",
+  "RESEND_FROM_EMAIL",
+  "EMAIL_REPLY_TO",
+] as const;
 const saved = Object.fromEntries(KEYS.map((key) => [key, process.env[key]])) as Record<
   (typeof KEYS)[number],
   string | undefined
@@ -32,6 +44,10 @@ function restoreEnv() {
 }
 
 function applyEnv() {
+  process.env.EMAIL_PROVIDER = "smtp";
+  delete process.env.RESEND_API_KEY;
+  delete process.env.RESEND_FROM_EMAIL;
+  delete process.env.EMAIL_REPLY_TO;
   process.env.SMTP_HOST = "smtp.example.com";
   process.env.SMTP_PORT = "465";
   process.env.SMTP_SECURE = "true";
@@ -100,7 +116,9 @@ describe("mocked SMTP delivery", () => {
       errors.push(args);
     };
     const transport = installTransport(async () => {
-      throw new Error("535 authentication failed for test-password");
+      const failure = new Error("535 authentication failed for test-password");
+      (failure as { code?: string }).code = "EAUTH";
+      throw failure;
     });
     try {
       await assert.rejects(

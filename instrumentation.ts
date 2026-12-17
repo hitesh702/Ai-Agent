@@ -6,6 +6,7 @@
 import { configuredOpsMonitoringSecret } from "@/lib/security/monitoring-secret";
 import { validateRazorpayKeys } from "@/lib/billing/razorpay/environment";
 import { databaseNameFromUri, productionStartupDatabaseError } from "@/lib/db/database-name";
+import { productionEmailConfigurationError } from "@/lib/email/provider";
 
 function requireSecret(name: string, minLength: number) {
   const value = process.env[name]?.trim() ?? "";
@@ -53,6 +54,8 @@ export async function register() {
   if (productionStartupDatabaseError(databaseName)) {
     throw new Error("MONGODB_URI must use the fresh production database smartcall_production");
   }
+  const emailError = productionEmailConfigurationError();
+  if (emailError) throw new Error(emailError);
 
   if (process.env.RAZORPAY_DIAGNOSTICS === "true") {
     try {

@@ -21,7 +21,9 @@ Values below are names only. Do not paste live secrets into the repo, logs, or t
 | `RETENTION_JOB_ENABLED` | Must be exactly `true` before the retention route deletes data. | Optional until a legal retention policy is approved. |
 | `ALERT_WEBHOOK_URL` | Optional alert destination. | Not a public health check. |
 | `WHATSAPP_ENABLED` and `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, `WHATSAPP_TEMPLATE_FOLLOWUP`, `WHATSAPP_TEMPLATE_APPOINTMENT` | Official WhatsApp. | Leave disabled until templates are approved. |
-| SMTP host, user, password, from address | Email. | Failures must not block the main request. Not sent for real in tests. |
+| `EMAIL_PROVIDER` | `resend` or `smtp`. Blank selects Hostinger SMTP. | Set `resend` for production HTTPS mail. A Resend failure does not fall back to SMTP. |
+| `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `EMAIL_REPLY_TO` | Resend HTTPS mail. From address `noreply@mail.smartcall.in`. Reply-to `info@smartcall.in`. | Required before production boot when the provider is `resend`. The key is server-only. |
+| SMTP host, user, password, from address | Hostinger mailbox. Kept for `EMAIL_PROVIDER=smtp` and rollback. | Failures must not block the main request. Not sent for real in tests. |
 | `OPENAI_API_KEY` | Summaries, if that path is enabled. | Confirm before promising summaries. |
 
 ## Must be done outside this repository
