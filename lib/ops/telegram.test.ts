@@ -2,6 +2,8 @@
  * Telegram operational alerts without a network connection and without MongoDB.
  */
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 import { afterEach, describe, it } from "node:test";
 import { createMemoryAlertCoordinator } from "@/lib/ops/alert-claim";
 import { deliverAlert, deliverConfiguredAlert } from "@/lib/ops/alerts";
@@ -11,6 +13,8 @@ import {
   postTelegramMessage,
   productionTelegramConfigurationError,
   telegramAlertContent,
+  telegramIpv4Runtime,
+  type TelegramIpv4RequestOptions,
 } from "@/lib/ops/telegram";
 import { register } from "../../instrumentation";
 
@@ -47,6 +51,7 @@ const saved = Object.fromEntries(KEYS.map((key) => [key, env[key]])) as Record<
   string | undefined
 >;
 const savedFetch = globalThis.fetch;
+const savedIpv4Request = telegramIpv4Runtime.request;
 const TOKEN = `123456:${"A".repeat(35)}`;
 const CHAT = "123456789";
 
@@ -57,6 +62,7 @@ function restoreEnv() {
     else env[key] = value;
   }
   globalThis.fetch = savedFetch;
+  telegramIpv4Runtime.request = savedIpv4Request;
 }
 
 function enableTelegram() {
@@ -251,7 +257,7 @@ describe("Telegram operational alerts", { concurrency: false }, () => {
     });
     assert.deepEqual(network, { delivered: false, reason: "ambiguous" });
     const timedOut = await postTelegramMessage("hello", process.env, fetchImpl);
-    assert.deepEqual(timedOut, { ok: false, category: "timeout" });
+    assert.deepEqual(timedOut, { ok: false, category: "timeout", code: "ETIMEDOUT" });
     assert.equal(calls, 2);
   });
 
@@ -570,5 +576,93 @@ describe("Telegram operational alerts", { concurrency: false }, () => {
     await assert.rejects(register(), /TELEGRAM_BOT_TOKEN/);
     env.TELEGRAM_ALERTS_ENABLED = "false";
     await register();
+  });
+
+  it("sends one explicit IPv4 request and records an allowlisted nested code", async () => {
+    enableTelegram();
+    const seen: TelegramIpv4RequestOptions[] = [];
+    let fetches = 0;
+    globalThis.fetch = (async () => {
+      fetches += 1;
+      throw new Error("default fetch must not run");
+    }) as typeof fetch;
+    telegramIpv4Runtime.request = ((options, callback) => {
+      seen.push(options);
+      const request = new EventEmitter() as EventEmitter & { destroy: () => void; end: (body: string) => void };
+      request.destroy = () => undefined;
+      request.end = () => {
+        const incoming = new PassThrough() as PassThrough & { statusCode: number };
+        incoming.statusCode = 200;
+        callback(incoming as never);
+        incoming.end(JSON.stringify({ ok: true, result: { message_id: 9 } }));
+      };
+      return request;
+    }) as typeof telegramIpv4Runtime.request;
+    const accepted = await postTelegramMessage("hello", process.env);
+    assert.deepEqual(accepted, { ok: true, messageId: 9 });
+    assert.equal(seen.length, 1);
+    assert.equal(fetches, 0);
+    const options = seen[0];
+    assert.ok(options);
+    assert.equal(options.family, 4);
+    assert.equal(options.rejectUnauthorized, true);
+    assert.equal(options.host, "api.telegram.org");
+    assert.equal(options.servername, "api.telegram.org");
+    assert.equal(options.timeout, 10_000);
+    assert.equal(options.method, "POST");
+    assert.equal(String(options.path).endsWith("/sendMessage"), true);
+    assert.equal(String(options.path).includes(CHAT), false);
+    assert.equal("autoSelectFamily" in options, false);
+
+    seen.length = 0;
+    const warnings: string[] = [];
+    const warn = console.warn;
+    console.warn = (line?: unknown) => {
+      warnings.push(String(line));
+    };
+    telegramIpv4Runtime.request = (() => {
+      const request = new EventEmitter() as EventEmitter & { destroy: () => void; end: (body: string) => void };
+      request.destroy = () => undefined;
+      request.end = () => {
+        const nested = new TypeError(`fetch failed ${TOKEN}`);
+        nested.cause = new AggregateError([Object.assign(new Error(`no route ${CHAT}`), { code: "ENETUNREACH" })]);
+        request.emit("error", nested);
+      };
+      return request;
+    }) as typeof telegramIpv4Runtime.request;
+    try {
+      const result = await deliverConfiguredAlert({
+        name: "ipv4-network",
+        summary: "database down",
+        text: textFor("database", 1),
+        store: new Map(),
+        coordinator: createMemoryAlertCoordinator(),
+        webhookUrl: "https://alerts.example/hook",
+      });
+      assert.deepEqual(result, { delivered: false, reason: "ambiguous" });
+      assert.equal(fetches, 0);
+      const logged = warnings.join("\n");
+      assert.match(logged, /"code":"ENETUNREACH"/);
+      assert.match(logged, /"category":"network"/);
+      assert.equal(logged.includes(TOKEN), false);
+      assert.equal(logged.includes(CHAT), false);
+      assert.equal(logged.includes("fetch failed"), false);
+    } finally {
+      console.warn = warn;
+    }
+
+    let attempts = 0;
+    telegramIpv4Runtime.request = (() => {
+      attempts += 1;
+      const request = new EventEmitter() as EventEmitter & { destroy: () => void; end: (body: string) => void };
+      request.destroy = () => undefined;
+      request.end = () => {
+        request.emit("timeout");
+      };
+      return request;
+    }) as typeof telegramIpv4Runtime.request;
+    const timedOut = await postTelegramMessage("hello", process.env);
+    assert.deepEqual(timedOut, { ok: false, category: "timeout", code: "ETIMEDOUT" });
+    assert.equal(attempts, 1);
   });
 });

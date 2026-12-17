@@ -66,6 +66,10 @@ function deps(partial: Partial<NetworkDiagnosticDeps> = {}) {
       hosts.push(host);
       return 302;
     },
+    async https4Status(host) {
+      hosts.push(host);
+      return 200;
+    },
     async fetchImpl(input) {
       urls.push(String(input));
       return new Response("secret body", { status: 200 });
@@ -123,6 +127,8 @@ describe("network diagnostics", () => {
     if (telegram?.checks.tcp6.ok === false) assert.equal(telegram.checks.tcp6.code, "ENETUNREACH");
     assert.equal(telegram?.checks.https.ok, true);
     if (telegram?.checks.https.ok) assert.equal(telegram.checks.https.status, 302);
+    assert.equal(telegram?.checks.https4.ok, true);
+    if (telegram?.checks.https4.ok) assert.equal(telegram.checks.https4.status, 200);
     assert.deepEqual(probe.urls, ["https://api.telegram.org/", "https://api.resend.com/"]);
     assert.equal(probe.hosts.every((host) => host === "api.telegram.org" || host === "api.resend.com"), true);
     assert.equal(probe.families.includes(4), true);
@@ -162,6 +168,36 @@ describe("network diagnostics", () => {
     assert.equal(encoded.includes("bot123456"), false);
     assert.equal(encoded.includes("mongodb"), false);
     assert.equal(networkErrorCode(Object.assign(new Error("203.0.113.10"), { code: "NO_SUCH_CODE" })), "unlisted");
+    const nested = new TypeError("fetch failed 203.0.113.10");
+    nested.cause = new AggregateError([Object.assign(new Error("no route 2001:db8::10"), { code: "ENETUNREACH" })]);
+    assert.equal(networkErrorCode(nested), "ENETUNREACH");
+  });
+
+  it("keeps explicit IPv4 HTTPS on its own timeout and apart from default fetch", async () => {
+    const previous = networkDiagnosticRuntime.ipv4HttpsMs;
+    networkDiagnosticRuntime.ipv4HttpsMs = 80;
+    try {
+      const report = await runNetworkDiagnostics(deps({
+        fetchImpl: async () => {
+          throw Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("slow"), { code: "ETIMEDOUT" }) });
+        },
+        https4Status: (_host, _port, signal) => new Promise((_, reject) => {
+          signal.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { code: "ETIMEDOUT" })));
+        }),
+      }));
+      const telegram = report.destinations[0];
+      assert.equal(telegram?.checks.fetch.ok, false);
+      if (telegram?.checks.fetch.ok === false) assert.equal(telegram.checks.fetch.code, "ETIMEDOUT");
+      assert.equal(telegram?.checks.https4.ok, false);
+      if (telegram?.checks.https4.ok === false) {
+        assert.equal(telegram.checks.https4.code, "ETIMEDOUT");
+        assert.ok(telegram.checks.https4.durationMs >= 70);
+        assert.ok(telegram.checks.https4.durationMs < 1_000);
+      }
+      assert.equal(telegram?.checks.https.ok, true);
+    } finally {
+      networkDiagnosticRuntime.ipv4HttpsMs = previous;
+    }
   });
 
   it("limits repeated and overlapping authenticated runs", async () => {

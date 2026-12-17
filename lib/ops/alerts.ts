@@ -127,14 +127,14 @@ async function dispatchAlert(
       webhookUrl: input.webhookUrl,
     });
   if (telegramAlertsEnabled()) {
-    const telegram = await postTelegramMessage(
-      buildTelegramAlertText(input.text),
-      process.env,
-      input.fetchImpl ?? fetch,
-    );
+    const telegram = await postTelegramMessage(buildTelegramAlertText(input.text), process.env, input.fetchImpl);
     if (telegram.ok) return { result: { delivered: true }, outcome: "accepted" };
     const ambiguous = telegram.category === "timeout" || telegram.category === "network";
-    securityLog("warn", "provider.error", { action: "telegram-alert", category: telegram.category });
+    securityLog("warn", "provider.error", {
+      action: "telegram-alert",
+      category: telegram.category,
+      ...(telegram.code ? { code: telegram.code } : {}),
+    });
     if (ambiguous) return { result: { delivered: false, reason: "ambiguous" }, outcome: "ambiguous" };
     return { result: await webhook(), outcome: "rejected" };
   }
