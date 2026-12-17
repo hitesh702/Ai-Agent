@@ -55,6 +55,16 @@ These routes are not on an in-process timer. An external scheduler must call the
 - [ ] A crashed sender blocks that alert name for at most 60 seconds. Another instance can send after that claim expires.
 - [ ] If MongoDB is down, only the database-down alert is attempted, and only with a 15-minute cooldown inside that process. Another instance can send its own database alert. That emergency cooldown is lost on restart. Other alerts are skipped until the claim collection is writable.
 
+## Temporary network diagnostic
+
+`GET /api/ops/network-diagnostics` is off unless `OPS_NETWORK_DIAGNOSTICS_ENABLED=true`. It uses the same `x-ops-secret` header as `GET /api/ops/status`. It checks only `api.telegram.org:443` and `api.resend.com:443`. It does not read the bot token, chat id, or Resend key, and it does not send a Telegram message or an email. It does not write to MongoDB. Responses use `Cache-Control: no-store` and omit addresses, errors, and environment values.
+
+- [ ] Leave `OPS_NETWORK_DIAGNOSTICS_ENABLED=false` except during the check.
+- [ ] Enable: set `OPS_NETWORK_DIAGNOSTICS_ENABLED=true` on the web service and restart. Do not mark it for the client build.
+- [ ] Execute once: `curl -sS -D - "https://smartcall.in/api/ops/network-diagnostics" -H "x-ops-secret: $OPS_MONITORING_SECRET"`
+- [ ] Disable: set `OPS_NETWORK_DIAGNOSTICS_ENABLED=false` and restart. The route then returns 404 after the same authentication check.
+- [ ] Remove after the investigation: delete `app/api/ops/network-diagnostics/route.ts`, `lib/ops/network-diagnostics.ts`, and `lib/ops/network-diagnostics.test.ts`, remove the variable from the host and `.env.example`, and redeploy. Alert delivery stays unchanged.
+
 Campaign and follow-up processing also run both reconcilers for the business they touch. That does not replace a scheduler for quiet tenants.
 
 ## After deploy
