@@ -10,6 +10,7 @@
   "lib/dashboard/metrics.test.ts",
   "lib/db/transactions.integration.test.ts",
   "lib/email/smtp-config.test.ts",
+  "lib/email/resend-delivery.integration.test.ts",
   "lib/followups/engine.test.ts",
   "lib/leads/csv-import-service.test.ts",
   "lib/leads/csv-capacity.integration.test.ts",

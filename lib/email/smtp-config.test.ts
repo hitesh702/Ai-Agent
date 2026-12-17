@@ -15,7 +15,18 @@ import { sendEmail } from "@/lib/email/resend";
 const ROOT = new URL("../../", import.meta.url);
 const run = `smtp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-const SMTP_KEYS = ["SMTP_HOST", "SMTP_PORT", "SMTP_SECURE", "SMTP_USER", "SMTP_PASS", "EMAIL_FROM"] as const;
+const SMTP_KEYS = [
+  "SMTP_HOST",
+  "SMTP_PORT",
+  "SMTP_SECURE",
+  "SMTP_USER",
+  "SMTP_PASS",
+  "EMAIL_FROM",
+  "EMAIL_PROVIDER",
+  "RESEND_API_KEY",
+  "RESEND_FROM_EMAIL",
+  "EMAIL_REPLY_TO",
+] as const;
 
 const saved = Object.fromEntries(SMTP_KEYS.map((key) => [key, process.env[key]])) as Record<
   (typeof SMTP_KEYS)[number],
@@ -54,6 +65,7 @@ function clearSmtpEnv() {
 
 function applySmtpEnv(overrides: Partial<Record<(typeof SMTP_KEYS)[number], string>> = {}) {
   clearSmtpEnv();
+  process.env.EMAIL_PROVIDER = "smtp";
   process.env.SMTP_HOST = overrides.SMTP_HOST ?? "smtp.example.com";
   process.env.SMTP_USER = overrides.SMTP_USER ?? "mailer";
   process.env.SMTP_PASS = overrides.SMTP_PASS ?? "test-password";
@@ -104,23 +116,30 @@ after(async () => {
 });
 
 describe("SMTP environment", () => {
-  it("documents the variables Nodemailer actually reads", () => {
-    const source = readFileSync(new URL("./resend.ts", import.meta.url), "utf8");
+  it("documents the variables Nodemailer and Resend actually read", () => {
+    const smtpSource = readFileSync(new URL("./smtp.ts", import.meta.url), "utf8");
+    const resendSource = readFileSync(new URL("./resend-http.ts", import.meta.url), "utf8");
     const example = readFileSync(new URL(".env.example", ROOT), "utf8");
 
     for (const name of ["SMTP_HOST", "SMTP_PORT", "SMTP_SECURE", "SMTP_USER", "SMTP_PASS", "EMAIL_FROM"]) {
-      assert.match(source, new RegExp(`process\\.env\\.${name}\\b`));
+      assert.match(smtpSource, new RegExp(`process\\.env\\.${name}\\b`));
       assert.match(example, new RegExp(`^${name}=`, "m"));
     }
 
+    assert.match(resendSource, /process\.env\.RESEND_API_KEY\b/);
+    assert.match(resendSource, /process\.env\.RESEND_FROM_EMAIL\b/);
+    assert.match(resendSource, /https:\/\/api\.resend\.com\/emails/);
+    assert.match(example, /^RESEND_API_KEY=$/m);
+    assert.match(example, /^RESEND_FROM_EMAIL=noreply@mail\.smartcall\.in$/m);
+    assert.match(example, /^EMAIL_PROVIDER=$/m);
     assert.match(example, /^RESEND_TEST_EMAIL=$/m);
-    assert.doesNotMatch(example, /^RESEND_API_KEY=/m);
-    assert.doesNotMatch(example, /^RESEND_FROM_EMAIL=/m);
-    assert.doesNotMatch(source, /RESEND_API_KEY|RESEND_FROM_EMAIL|resend\.com/);
+    assert.doesNotMatch(smtpSource, /RESEND_API_KEY|resend\.com/);
     assert.doesNotMatch(example, /sk_live_|smtp:\/\/[^:\s]+:[^@\s]+@/i);
 
     const passwordLine = example.split("\n").find((line) => line.startsWith("SMTP_PASS="));
     assert.equal(passwordLine, "SMTP_PASS=");
+    const keyLine = example.split("\n").find((line) => line.startsWith("RESEND_API_KEY="));
+    assert.equal(keyLine, "RESEND_API_KEY=");
   });
 
   it("requires host, username, password, and sender, and does not open a connection", async () => {

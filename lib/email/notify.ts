@@ -1,3 +1,5 @@
+import { emailFailureCategory } from "@/lib/email/errors";
+import { emailProviderLabel } from "@/lib/email/provider";
 import { sendEmail } from "@/lib/email/resend";
 import { noteOperationalSignal } from "@/lib/ops/signals";
 import { securityLog } from "@/lib/security/log";
@@ -10,7 +12,11 @@ export function supportInbox(): string {
   return configured || PUBLIC_INBOX;
 }
 
-/** Product mail must not fail the user action when SMTP is not configured. */
+/**
+ * Product mail must not fail the user action when email is not configured.
+ * The `smtp` operational counter also records Resend failures so existing alerts stay valid.
+ * The log stores the provider and a category, never the message body or a secret.
+ */
 export async function deliverEmail(input: {
   kind: string;
   to: string;
@@ -29,7 +35,8 @@ export async function deliverEmail(input: {
   } catch (error) {
     securityLog("warn", "email.failed", {
       kind: input.kind,
-      error: error instanceof Error ? error.name : "error",
+      provider: emailProviderLabel(),
+      category: emailFailureCategory(error),
     });
     await noteOperationalSignal("smtp");
     return "skipped";
