@@ -4,7 +4,7 @@ import { LegalDocument, LegalSection } from "@/component/legal/LegalDocument";
 export const metadata: Metadata = {
   title: "Refund and Cancellation (draft) — Smartcall",
   description:
-    "Draft refund and cancellation notice for Smartcall subscriptions. Refund timing is not yet confirmed.",
+    "Draft refund and cancellation notice for Smartcall subscriptions. Bank settlement time is not promised.",
 };
 
 export default function RefundPage() {
@@ -12,21 +12,25 @@ export default function RefundPage() {
     <LegalDocument
       eyebrow="BILLING"
       title="Refund and Cancellation Policy"
-      description="This draft explains what the billing system does today and which cancellation and refund rules are only proposed."
+      description="This draft explains the owner-approved cancellation and refund rules and what the billing system does today."
     >
       <LegalSection title="Prices and tax">
         <p>
           Starter is ₹599 per month for 50 calling minutes, 100 leads, and 1
           AI agent. Growth is ₹1,999 per month for 200 calling minutes, 500
           leads, and 3 AI agents. Business pricing is custom and is not
-          charged through checkout. GST is not added. The proprietor is not
-          GST registered, so Smartcall does not issue a GST tax invoice and
-          does not display a GSTIN. A payment confirmation email is not a GST
-          tax invoice. Razorpay remains the payment record.
+          charged through checkout. GST is not added and is not collected
+          separately. The proprietor is not GST registered, so Smartcall does
+          not issue a GST tax invoice and does not display a GSTIN. A payment
+          confirmation email is not a GST tax invoice.
         </p>
         <p>
-          Razorpay live mode is not enabled. This page does not say that a
-          live subscription charge is currently being captured.
+          Razorpay remains in test mode and is the configured payment record.
+          Live mode is not enabled. This page does not say that a live
+          subscription charge is currently being captured. Cashfree Payment
+          Gateway and Subscriptions activation requests are under review.
+          Cashfree is not an active payment processor for Smartcall and is
+          not integrated.
         </p>
       </LegalSection>
 
@@ -43,9 +47,8 @@ export default function RefundPage() {
           payment succeeds, the unpaid subscription can be cancelled
           immediately so a second one is not left open. That immediate cancel
           is not a customer cancellation of a paid plan. An active paid
-          subscription is left in place. The billing page has no button that
-          cancels it, and an email to support is not sent to Razorpay by the
-          application.
+          subscription is not cancelled by starting checkout again. An email
+          to support is not sent to Razorpay by the application.
         </p>
         <p>
           When Razorpay reports the subscription as cancelled or completed,
@@ -58,58 +61,67 @@ export default function RefundPage() {
 
       <LegalSection title="Cancellation requests">
         <p>
-          A signed-in owner can ask the billing page to cancel at the end of
-          the current paid period. That request is sent to Razorpay only after
-          an explicit confirmation. Paid access continues until the period end
-          stored when Razorpay accepts the request. A confirmation email is
-          sent only after that acceptance. If Razorpay does not confirm, the
-          subscription is not treated as cancelled. A second request does not
-          send another cancellation. This page does not promise a different
-          effective date. Any date the owner still has to confirm is{" "}
-          <span className="legal-placeholder">[CANCELLATION_EFFECTIVE_DATE]</span>.
+          Cancellation is intended to take effect at the end of the current
+          paid billing cycle. A signed-in owner can ask the billing page to
+          send that request to Razorpay only after an explicit confirmation.
+          Paid access continues until the verified entitlement expiry. A
+          confirmation email is sent only after Razorpay accepts the request.
+          If Razorpay does not confirm, the subscription is not treated as
+          cancelled. A second request does not send another cancellation while
+          one is already pending. Actual successful provider cancellation
+          remains subject to that verification. This page does not promise a
+          cancellation date that the provider has not confirmed.
         </p>
       </LegalSection>
 
       <LegalSection title="Unused minutes">
         <p>
           Included minutes and leads apply to the current entitled period.
-          Unused minutes do not carry forward and are not refunded as a
-          balance. When the period ends, or the subscription is cancelled,
+          Unused minutes do not carry forward. They are not ordinarily
+          refundable, subject to rights the law does not allow a contract to
+          waive. When the period ends, or the subscription is cancelled,
           expired, or past due, the remaining allowance cannot be used.
         </p>
       </LegalSection>
 
       <LegalSection title="Refund review">
         <p>
-          Smartcall does not automatically refund a payment. A signed-in owner
-          can submit a review for a duplicate charge or a service failure from
-          the billing page. The payment must belong to that workspace. An
-          operator using a separate secret, not a tenant login, approves or
-          rejects it. Approval sends the refund to Razorpay in the current
-          payment mode. A second open request for the same payment is not
-          created, and a second refund is not sent after one is processing or
-          refunded. Checkout still refuses a second subscription while one is
-          active or pending.
+          Smartcall does not automatically refund a payment. A verified
+          duplicate payment is eligible for a refund. A confirmed service
+          failure is eligible for review. A signed-in owner can submit that
+          request from the billing page. The payment must belong to that
+          workspace. Refunds require authorized review by an operator using a
+          separate secret, not a tenant login.
         </p>
         <p>
-          No eligibility deadline or bank processing time is published. Those
-          periods are{" "}
-          <span className="legal-placeholder">[REFUND_ELIGIBILITY_PERIOD]</span>{" "}
-          and{" "}
-          <span className="legal-placeholder">[REFUND_PROCESSING_TIME]</span>.
+          Those steps are separate. Review means the operator examines the
+          request. The target is to complete that review within 7 working
+          days. Approval means the authorized operator accepts the refund.
+          Initiation means the approved amount is sent to Razorpay in the
+          current payment mode. Bank settlement means the customer&apos;s bank
+          or card network credits the money. This page does not promise a
+          bank settlement timeline. A second open request for the same
+          payment is not created, and a second refund is not sent after one
+          is processing or refunded. Checkout still refuses a second
+          subscription while one is active or pending.
+        </p>
+        <p>
           Nothing on this page removes a statutory right that a contract is
-          not allowed to waive. This page does not create a right to a
-          refund, a credit, or a particular chargeback outcome.
+          not allowed to waive, including a right that is stricter than these
+          review rules. This page does not create a right to a credit or a
+          particular chargeback outcome.
         </p>
       </LegalSection>
 
       <LegalSection title="Contact">
         <p>
-          Billing, cancellation, and refund questions go to
-          info@smartcall.in. The business address supplied for this draft is
-          Near Dwarkadhish Temple, Ghanchiwara, Pindwara, Rajasthan, India.
-          The PIN code is{" "}
-          <span className="legal-placeholder">[PIN_CODE]</span>.
+          Billing, cancellation, refund, and grievance questions go to{" "}
+          <a href="mailto:info@smartcall.in">info@smartcall.in</a>. Devesh Kumar, Proprietor and Grievance Officer,
+          receives them. The business address is Near Dwarkadhish Temple,
+          Ghanchiwara, Pindwara, Rajasthan – 307022, India. Smartcall aims to
+          acknowledge a complaint within 24 hours and to resolve it within 15
+          days, or sooner when a statute requires it. There is no automated
+          complaint tracker.
         </p>
       </LegalSection>
     </LegalDocument>

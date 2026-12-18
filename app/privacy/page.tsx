@@ -18,25 +18,21 @@ export default function PrivacyPage() {
         <p>
           Smartcall is a business-to-business subscription service for AI
           voice calling, published at https://smartcall.in. It is operated by
-          Devesh Kumar. The proposed business structure is a sole
-          proprietorship. This page does not say that a proprietorship
-          registration, company incorporation, or GST registration has been
-          completed. No GSTIN, CIN, LLPIN, or other registration number is
-          shown because none has been supplied.
+          Devesh Kumar as a sole proprietorship. This page does not claim that
+          the proprietorship has been registered with a government authority,
+          that a company has been incorporated, or that GST registration has
+          been completed. No GSTIN, CIN, or LLPIN is shown because none has
+          been supplied. GST is not registered.
         </p>
         <p>
-          The business address supplied for this draft is Near Dwarkadhish
-          Temple, Ghanchiwara, Pindwara, Rajasthan, India. The PIN code is{" "}
-          <span className="legal-placeholder">[PIN_CODE]</span>.
+          The business address is Near Dwarkadhish Temple, Ghanchiwara,
+          Pindwara, Rajasthan – 307022, India.
         </p>
         <p>
-          Support, privacy, and grievance requests go to info@smartcall.in.
-          The name and role of a grievance officer are{" "}
-          <span className="legal-placeholder">[GRIEVANCE_OFFICER_NAME]</span>{" "}
-          and{" "}
-          <span className="legal-placeholder">[GRIEVANCE_OFFICER_ROLE]</span>.
-          Publishing the email address does not by itself appoint that
-          officer.
+          Support, privacy, and grievance requests go to <a href="mailto:info@smartcall.in">info@smartcall.in</a>.
+          The Grievance Officer is Devesh Kumar, Proprietor and Grievance
+          Officer. The same email covers privacy, billing, unwanted calling,
+          cancellation, and service complaints.
         </p>
       </LegalSection>
 
@@ -137,14 +133,16 @@ export default function PrivacyPage() {
 
       <LegalSection title="Subscription and payment information">
         <p>
-          Razorpay is the payment processor for Starter and Growth checkout.
-          Smartcall stores the plan, subscription status, provider
-          subscription id, and billing period. It does not store the full
-          card number. The proprietor is not GST registered. GST is not added
-          to the plan price, and Smartcall does not issue a GST tax invoice.
-          A payment confirmation email is a receipt of the provider event,
-          not a GST tax invoice. Razorpay live mode is not enabled, so this
-          draft does not say that a live charge is currently being captured.
+          Razorpay is the payment processor configured for Starter and Growth
+          checkout. It remains in test mode. Live mode is not enabled, so
+          this draft does not say that a live charge is currently being
+          captured. Cashfree Payment Gateway and Subscriptions activation
+          requests are under review. Cashfree is not an active payment
+          processor for Smartcall. Smartcall stores the plan, subscription
+          status, provider subscription id, and billing period. It does not
+          store the full card number. GST is not added to the plan price, and
+          Smartcall does not issue a GST tax invoice. A payment confirmation
+          email is a receipt of the provider event, not a GST tax invoice.
         </p>
       </LegalSection>
 
@@ -152,14 +150,31 @@ export default function PrivacyPage() {
         <p>
           Account, lead, call, appointment, campaign, and billing records are
           stored in MongoDB Atlas for the production deployment hosted on
-          Render. The code includes application defaults of 365 days for
-          leads, call metadata, and transcripts, and 90 days for recordings
-          and application logs. Those defaults are not a legal retention
-          commitment. The retention job does not delete anything unless{" "}
+          Render. The owner-approved intended periods are 365 days for leads,
+          call metadata, and transcripts, and 90 days for application logs.
+          The application defaults match those periods. The scheduled
+          retention job does not delete anything unless{" "}
           <code>RETENTION_JOB_ENABLED</code> is exactly true and an external
-          scheduler calls it. That switch is off. The periods the owner is
-          willing to commit to are{" "}
-          <span className="legal-placeholder">[RETENTION_COMMITMENT]</span>.
+          scheduler calls it. That switch is off. This draft does not claim
+          that those periods are being enforced automatically.
+        </p>
+        <p>
+          When that job is later enabled, the code can anonymize a lead,
+          clear a stored transcript, and redact selected finished-call fields
+          after 365 days, and it can delete rate-limit records after 90 days.
+          It does not delete Render host logs, provider logs, or a log line
+          that lives outside the rate-limit collection. Call recording stays
+          off. A recording-URL cleanup of 90 days exists in that same disabled
+          job and is not an approved recording-retention commitment. The job
+          has not been enabled, and it has not had a separate approved dry run.
+        </p>
+        <p>
+          These records are kept even when a retention pass or a workspace
+          deletion runs: billing and other financial records a law requires,
+          records kept to prevent fraud, consent evidence, do-not-call and
+          phone-suppression records, opt-out requests, and privacy audit
+          records. Deleting the Smartcall workspace does not by itself delete
+          the copy a provider already holds.
         </p>
         <p>
           Security and operational logs are written so the operator can
@@ -179,19 +194,41 @@ export default function PrivacyPage() {
           workspace only. Recordings are submitted for provider deletion.
           Do-not-call suppressions, opt-out requests, and privacy audit
           records are kept. A person whose number is called, or a user who
-          wants access or correction, can also write to info@smartcall.in.
+          wants access or correction, can also write to <a href="mailto:info@smartcall.in">info@smartcall.in</a>.
         </p>
         <p>
-          The proposed handling of that request is: the operator checks that
-          the requester controls the account email or the phone number before
-          changing or deleting data; consent evidence, do-not-call flags,
-          phone suppression records, and privacy audit records are kept so
-          the opt-out can still be enforced; records that a law requires to
-          be kept are not deleted. The exact identity check is{" "}
-          <span className="legal-placeholder">[IDENTITY_VERIFICATION]</span>.
-          The response time is{" "}
-          <span className="legal-placeholder">[DELETION_RESPONSE_TIME]</span>.
-          This draft does not promise a number of days.
+          A signed-in owner proves identity for workspace deletion by
+          entering the current password and typing the business name exactly.
+          When that check passes and the payment provider confirms that
+          charging has stopped, the application deletes that workspace
+          immediately. It does not wait 30 days. If the provider does not
+          confirm that charging has stopped, the workspace is not deleted.
+        </p>
+        <p>
+          A request that arrives by email is different. The intended handling
+          is that the operator first checks that the requester controls the
+          account email or the phone number, and then completes the requested
+          access, correction, or deletion within 30 days after that check.
+          There is no automated tracker and no scheduled job that measures or
+          enforces those 30 days. Consent evidence, do-not-call flags, phone
+          suppression records, privacy audit records, and records a law
+          requires to be kept are not deleted. A recording deletion is
+          submitted to the calling provider separately. Clearing the copy in
+          Smartcall does not confirm that Vapi, Razorpay, Resend, OpenAI, or
+          Telegram has deleted its own copy.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Complaints">
+        <p>
+          Write to <a href="mailto:info@smartcall.in">info@smartcall.in</a>. Devesh Kumar, Proprietor and Grievance
+          Officer, receives privacy, billing, unwanted calling, cancellation,
+          and service complaints at that address. Smartcall aims to
+          acknowledge a complaint within 24 hours and to resolve it within 15
+          days. A stricter statutory deadline, where one applies, is followed
+          instead. There is no automated complaint number or tracking system.
+          This target is an operational intention. It is not enforced by the
+          application.
         </p>
       </LegalSection>
 
@@ -206,7 +243,8 @@ export default function PrivacyPage() {
             call result.
           </li>
           <li>
-            Razorpay hosts checkout. Live mode is not enabled.
+            Razorpay hosts checkout and remains in test mode. Live mode is
+            not enabled.
           </li>
         </ul>
         <p>Used only when that feature is switched on:</p>
@@ -221,11 +259,15 @@ export default function PrivacyPage() {
             and are not marketing.
           </li>
         </ul>
-        <p>Not active production integrations:</p>
+        <p>Not active production services:</p>
         <ul>
+          <li>
+            Cashfree Payment Gateway and Subscriptions activation requests are
+            under review. Cashfree does not process Smartcall payments.
+          </li>
           <li>Exotel is not used to place calls.</li>
           <li>
-            Meta WhatsApp is not an active production integration. A sending
+            Meta WhatsApp is not an active production service. A sending
             function exists in the code and does not run unless it is
             separately enabled. If it is enabled later, a message still
             requires WhatsApp consent and is not sent when the lead is marked

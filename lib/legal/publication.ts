@@ -1,7 +1,9 @@
 /**
- * Public legal pages stay in draft until the owner confirms the remaining
- * decisions and counsel approves them. Registration must not store acceptance
- * of that draft as acceptance of a finalized Terms or Privacy Policy.
+ * Public legal pages stay in draft until applicable legal requirements are
+ * reviewed, the written commitments are operationally supported, the owner
+ * approves an effective date, and the owner authorizes publication.
+ * Registration must not store acceptance of that draft as acceptance of a
+ * finalized Terms or Privacy Policy.
  *
  * Change `status` to "published" only in a later change that also removes the
  * draft banner and supplies versions that do not contain "draft".

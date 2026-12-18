@@ -154,14 +154,27 @@
   line-height: 1.7;
 }
 
+.footer-ownership {
+  margin: 0 0 14px;
+  color: #e4e4e7;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
 .footer-contact {
   display: flex;
   flex-direction: column;
   gap: 7px;
 
-  color: #66666d;
+  color: #d4d4d8;
 
-  font-size: 11px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.footer-contact a {
+  color: #93c5fd;
+  text-decoration: none;
 }
 
 /* =========================

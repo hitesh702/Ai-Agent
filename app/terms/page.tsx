@@ -17,10 +17,10 @@ export default function TermsPage() {
       <LegalSection title="The service">
         <p>
           Smartcall is a business-to-business subscription for AI voice
-          calling at https://smartcall.in. It is operated by Devesh Kumar.
-          The proposed business structure is a sole proprietorship. This page
-          does not say that a proprietorship registration or company
-          incorporation has been completed.
+          calling at https://smartcall.in. It is operated by Devesh Kumar as
+          a sole proprietorship. This page does not claim a government
+          registration of that proprietorship, company incorporation, GST
+          registration, or a regulatory certification.
         </p>
         <p>
           An eligible business can upload leads, configure an AI voice agent,
@@ -65,11 +65,12 @@ export default function TermsPage() {
           is active or trialing and the stored period has not ended. Minutes
           are the total call duration in seconds for that period, divided by
           60 and rounded up. Two 30-second calls count as one minute. Unused
-          minutes are not a separate balance and are not moved into the next
-          period. When the included minutes or leads are used up, further use
-          of that limit is refused. Razorpay live mode is not enabled, so
-          this draft does not say that a live charge is currently being
-          captured.
+          minutes do not carry forward. They are not ordinarily refundable,
+          subject to rights the law does not allow a contract to waive. When
+          the included minutes or leads are used up, further use of that
+          limit is refused. Razorpay remains in test mode. Live mode is not
+          enabled, so this draft does not say that a live charge is currently
+          being captured. Cashfree is not an active payment processor.
         </p>
       </LegalSection>
 
@@ -143,23 +144,27 @@ export default function TermsPage() {
 
       <LegalSection title="Suspension, availability, and providers">
         <p>
-          The billing page can ask Razorpay to cancel an active paid
-          subscription at the end of the current period. Access continues
-          until that period ends, or until Razorpay reports the subscription
-          as cancelled, completed, or halted. A halted subscription is treated
-          as past due and cannot place calls. An operator may also disable
-          calling for a business. The workspace owner can delete that
-          workspace from Settings after confirming their password and the
-          business name.
+          Cancellation is intended to take effect at the end of the current
+          paid billing cycle. A signed-in owner can ask the billing page to
+          send that request to Razorpay after an explicit confirmation. Paid
+          access continues until the verified entitlement expiry. If Razorpay
+          does not confirm the cancellation, the subscription is not treated
+          as cancelled. A successful provider cancellation remains subject to
+          that verification. A halted subscription is treated as past due and
+          cannot place calls. An operator may also disable calling for a
+          business. The workspace owner can delete that workspace from
+          Settings after confirming their password and the business name.
+          Deletion does not proceed unless charging is confirmed stopped.
         </p>
         <p>
           Calls depend on Vapi, the phone network, and a working database.
-          Email depends on Resend. Payments depend on Razorpay. Hosting
-          depends on Render and storage depends on MongoDB Atlas. The
-          application does not promise uninterrupted service, a particular
-          connection rate, or that every transcript or summary will be
-          complete. Exotel and Meta WhatsApp are not active production
-          integrations.
+          Email depends on Resend. Payments depend on Razorpay, which remains
+          in test mode. Hosting depends on Render and storage depends on
+          MongoDB Atlas. OpenAI and Telegram are used only when those
+          features are switched on. The application does not promise
+          uninterrupted service, a particular connection rate, or that every
+          transcript or summary will be complete. Cashfree, Exotel, and Meta
+          WhatsApp are not active production services.
         </p>
       </LegalSection>
 
@@ -167,11 +172,12 @@ export default function TermsPage() {
         <p>
           This draft does not set a rupee cap on liability and does not
           exclude any liability that the law does not allow a contract to
-          exclude. The governing law is{" "}
-          <span className="legal-placeholder">[GOVERNING_LAW]</span>. The
-          forum for a dispute is{" "}
-          <span className="legal-placeholder">[DISPUTE_FORUM]</span>. Before
-          using either, write to info@smartcall.in.
+          exclude. These terms are governed by the laws of India, subject to
+          mandatory legal protections that apply to a customer. No exclusive
+          court, city, or dispute forum has been selected. That choice is
+          reserved for legal review and is not decided by this draft. Before
+          a dispute, write to <a href="mailto:info@smartcall.in">info@smartcall.in</a>. Devesh Kumar, Proprietor and
+          Grievance Officer, can be reached at that address.
         </p>
       </LegalSection>
     </LegalDocument>

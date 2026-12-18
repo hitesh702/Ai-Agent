@@ -501,9 +501,25 @@ body {
   gap: 25px;
 }
 
-.support-footer-inner > p {
+.support-footer-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 420px;
+}
+
+.support-footer-inner .support-ownership {
+  margin: 0;
+  color: #e2e8f0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.support-footer-inner > p,
+.support-footer-copy > p {
   color: #64748b;
   font-size: 12px;
+  margin: 0;
 }
 
 .support-footer-links {
