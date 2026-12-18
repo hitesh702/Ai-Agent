@@ -31,7 +31,12 @@ export type SecurityEvent =
   | "privacy.opt_out"
   | "email.failed"
   | "billing.payment_failed"
-  | "billing.plan_check";
+  | "billing.plan_check"
+  | "billing.cancel_accepted"
+  | "billing.renewal_blocked"
+  | "billing.refund_requested"
+  | "billing.refund_rejected"
+  | "billing.refund_reviewed";
 
 const SENSITIVE_KEY =
   /pass(word)?|token|secret|authorization|cookie|api[-_]?key|phone|transcript|recording|email|summary|body|payload/i;

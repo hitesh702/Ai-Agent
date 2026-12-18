@@ -20,6 +20,9 @@ function assertEmailInput(input: SendEmailInput) {
  * The returned id is provider acceptance, not inbox delivery.
  */
 export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult> {
+  if (process.env.SMARTCALL_SMOKE === "1") {
+    throw new Error("SMTP email service is not configured");
+  }
   assertEmailInput(input);
   const provider = selectedEmailProvider();
   try {

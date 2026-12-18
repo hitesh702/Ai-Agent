@@ -7,6 +7,8 @@ import {
   planIdFor,
   storedPaymentEnvironment,
 } from "@/lib/billing/razorpay/environment";
+import { renewalExtendsCancelledPeriod } from "@/lib/billing/cancellation";
+import { reconcileRefundFromWebhook } from "@/lib/billing/refunds";
 import { billingEventEffect } from "@/lib/billing/razorpay/event-effect";
 import { assessRazorpayConfirmation } from "@/lib/billing/razorpay/verification";
 import { getPlan, normalizePlanName } from "@/lib/billing/plans";
@@ -100,7 +102,11 @@ class WebhookConfigError extends Error {
  * Apply one already-verified event. The business id in the payload is checked
  * against the subscription row and never selects a different business.
  */
-export async function applyVerifiedRazorpayEvent(parsed: unknown, db: PrismaClient = prisma as unknown as PrismaClient) {
+export async function applyVerifiedRazorpayEvent(
+  parsed: unknown,
+  db: PrismaClient = prisma as unknown as PrismaClient,
+  reconcileRefund: (paymentId: string | null) => Promise<void> = reconcileRefundFromWebhook,
+) {
   const body = asRecord(parsed);
   const event = stringField(body, "event");
   const payload = asRecord(body?.payload);
@@ -108,7 +114,16 @@ export async function applyVerifiedRazorpayEvent(parsed: unknown, db: PrismaClie
   const payment = entityOf(payload?.payment);
   const providerSubscriptionId =
     stringField(subscription, "id") ?? stringField(payment, "subscription_id");
-  if (!event || !providerSubscriptionId) return;
+  if (!event) return;
+  const effect = billingEventEffect(event);
+
+  if (effect === "refund") {
+    const refundEntity = entityOf(payload?.refund);
+    const refundPaymentId = stringField(payment, "id") ?? stringField(refundEntity, "payment_id");
+    if (!refundPaymentId) throw new Error("Refund webhook is missing the payment id");
+    await reconcileRefund(refundPaymentId);
+  }
+  if (!providerSubscriptionId) return;
 
   const local = await db.subscription.findFirst({
     where: { providerSubscriptionId },
@@ -146,10 +161,32 @@ export async function applyVerifiedRazorpayEvent(parsed: unknown, db: PrismaClie
     return;
   }
 
-  const effect = billingEventEffect(event);
   if (effect === "ignore") return;
   if (effect === "payment_failed") {
     securityLog("info", "billing.payment_failed", { businessId: local.businessId });
+    return;
+  }
+
+  const remoteEnd = typeof subscription?.current_end === "number" ? new Date(subscription.current_end * 1000) : null;
+  const paidUntil = local.currentPeriodEnd && local.currentPeriodEnd.getTime() > Date.now()
+    ? local.currentPeriodEnd
+    : remoteEnd && remoteEnd.getTime() > Date.now()
+      ? remoteEnd
+      : null;
+  if (effect === "cancel" && paidUntil) {
+    await db.subscription.updateMany({
+      where: {
+        id: local.id,
+        businessId: local.businessId,
+        providerSubscriptionId,
+        status: { not: SubscriptionStatus.CANCELLED },
+      },
+      data: {
+        cancellationStatus: "accepted",
+        cancelAtCycleEnd: true,
+        cancellationEffectiveAt: local.cancellationEffectiveAt ?? paidUntil,
+      },
+    });
     return;
   }
 
@@ -265,6 +302,10 @@ export async function applyVerifiedRazorpayEvent(parsed: unknown, db: PrismaClie
     return;
   }
   if (period.action === "keep") return;
+  if (renewalExtendsCancelledPeriod(local.cancellationStatus, local.cancellationEffectiveAt, period.period.end)) {
+    securityLog("warn", "billing.renewal_blocked", { businessId: local.businessId });
+    return;
+  }
   await db.subscription.updateMany({
     where: {
       id: local.id,
@@ -317,7 +358,11 @@ async function notifySubscriptionOwner(
  * Subscription activation runs only after the signature matches.
  * A processing failure deletes that claim so Razorpay can retry the same event.
  */
-export async function handleRazorpayWebhook(request: Request, db: PrismaClient = prisma as unknown as PrismaClient) {
+export async function handleRazorpayWebhook(
+  request: Request,
+  db: PrismaClient = prisma as unknown as PrismaClient,
+  options: { reconcileRefund?: (paymentId: string | null) => Promise<void> } = {},
+) {
   const eventIdHeader = request.headers.get("x-razorpay-event-id")?.trim() || null;
   const eventId = eventIdHeader && eventIdHeader.length <= 120 ? eventIdHeader : null;
   let eventType: string | null = null;
@@ -400,7 +445,7 @@ export async function handleRazorpayWebhook(request: Request, db: PrismaClient =
     }
 
     try {
-      await applyVerifiedRazorpayEvent(parsed, db);
+      await applyVerifiedRazorpayEvent(parsed, db, options.reconcileRefund ?? reconcileRefundFromWebhook);
     } catch (error) {
       await db.rateLimit.delete({ where: { key: `rzp:${eventId}`.slice(0, 180) } }).catch(() => undefined);
       if (error instanceof WebhookConfigError) {

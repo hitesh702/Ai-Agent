@@ -52,3 +52,34 @@ export function productionStartupDatabaseError(name: string): string | null {
   }
   return null;
 }
+
+const WORKER_DATABASE = /^smartcall_test_[a-f0-9]{24}_w[1-9][0-9]{0,3}$/;
+const SMOKE_DATABASE = /^smartcall_runtime_[a-f0-9]{24}$/;
+
+/**
+ * Automated tests and local smoke servers may use only a loopback MongoDB.
+ * A remote host or the production database name is refused before any connection.
+ * This does not apply to production application startup.
+ */
+export function isolatedRuntimeDatabaseError(uri: string, mode: "worker" | "smoke"): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(uri);
+  } catch {
+    return "Isolated runtime requires a local MongoDB URL.";
+  }
+  if (parsed.protocol !== "mongodb:") return "Isolated runtime refuses a remote database host.";
+  if (parsed.hostname !== "127.0.0.1") return "Isolated runtime refuses a remote database host.";
+  let name = "";
+  try {
+    name = databaseNameFromUri(uri);
+  } catch {
+    return "Isolated runtime requires a local MongoDB URL.";
+  }
+  if (name.toLowerCase() === PRODUCTION_DATABASE_NAME || name.toLowerCase() === "callai") {
+    return "Isolated runtime refuses the production database.";
+  }
+  const allowed = mode === "smoke" ? SMOKE_DATABASE : WORKER_DATABASE;
+  if (!allowed.test(name)) return "Isolated runtime refuses this database name.";
+  return null;
+}

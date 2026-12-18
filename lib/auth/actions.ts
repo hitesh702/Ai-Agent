@@ -28,6 +28,9 @@ export async function registerAction(
     email: formData.get("email"),
     password: formData.get("password"),
     businessName: formData.get("businessName"),
+    acceptTerms: formData.get("acceptTerms") === "on",
+    acceptPrivacy: formData.get("acceptPrivacy") === "on",
+    marketingConsent: formData.get("marketingConsent") === "on",
   });
 
   if (!parsed.success) {

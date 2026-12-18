@@ -19,7 +19,9 @@ function required(name: string) {
 
 /** Off unless WHATSAPP_ENABLED is exactly true and every official credential is set. */
 export function readWhatsAppConfig(): WhatsAppConfig {
-  if (process.env.WHATSAPP_ENABLED !== "true") return { enabled: false, reason: "disabled" };
+  if (process.env.SMARTCALL_SMOKE === "1" || process.env.WHATSAPP_ENABLED !== "true") {
+    return { enabled: false, reason: "disabled" };
+  }
   const accessToken = required("WHATSAPP_ACCESS_TOKEN");
   const phoneNumberId = required("WHATSAPP_PHONE_NUMBER_ID");
   const businessAccountId = required("WHATSAPP_BUSINESS_ACCOUNT_ID");

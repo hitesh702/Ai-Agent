@@ -127,7 +127,8 @@ export default function SubscriptionButton({ plan, isCurrent, isCustom }: Props)
   return (
     <div className="billing-subscribe">
       <p>
-        This starts a monthly Razorpay subscription. Read the draft{" "}
+        This starts a monthly Razorpay subscription. GST is not added, and the
+        payment confirmation is not a GST tax invoice. Read the draft{" "}
         <Link href="/refund">refund and cancellation policy</Link> before paying.
       </p>
       <button

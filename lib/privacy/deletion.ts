@@ -1,8 +1,11 @@
-import { CallStatus } from "@prisma/client";
+import { CallStatus, SubscriptionStatus } from "@prisma/client";
 import { ApiError } from "@/lib/api/errors";
 import { verifyPassword } from "@/lib/auth/password";
 import { clearSessionCookie } from "@/lib/auth/session";
+import { cancellationFailureKind } from "@/lib/billing/cancellation";
 import { prisma, type DatabaseClient } from "@/lib/db";
+import { deliverEmail } from "@/lib/email/notify";
+import { deletionCompletedEmail } from "@/lib/email/templates";
 import { logPrivacyAudit, recordPrivacyAudit, writePrivacyAudit } from "@/lib/privacy/audit";
 import { preservePhoneSuppression } from "@/lib/privacy/phone-identity";
 import { reconcileRecordingDeletions, requestRecordingDeletion } from "@/lib/privacy/recording-deletion";
@@ -227,10 +230,11 @@ export async function deleteOwnedBusiness(input: {
   userId: string;
   password: string;
   confirmName: string;
+  stopCharging?: (subscriptionId: string) => Promise<void>;
 }) {
   const business = await prisma.business.findFirst({
     where: { id: input.businessId, ownerId: input.userId },
-    include: { owner: { select: { id: true, passwordHash: true } } },
+    include: { owner: { select: { id: true, passwordHash: true, email: true, name: true } } },
   });
   if (!business) throw new ApiError(404, "Business not found");
   if (business.name.trim() !== input.confirmName.trim()) {
@@ -242,6 +246,12 @@ export async function deleteOwnedBusiness(input: {
   const ok = await verifyPassword(input.password, business.owner.passwordHash);
   if (!ok) throw new ApiError(401, "Password is incorrect");
 
+  await prisma.business.updateMany({
+    where: { id: business.id, ownerId: input.userId },
+    data: { callingEnabled: false, followUpCallingEnabled: false },
+  });
+  await stopChargingBeforeDeletion(business.id, input.stopCharging ?? cancelProviderSubscription);
+
   await recordPrivacyAudit({
     businessId: business.id,
     actorUserId: input.userId,
@@ -249,6 +259,37 @@ export async function deleteOwnedBusiness(input: {
     resourceType: "business",
     resourceId: business.id,
   });
+
+  const leads = await prisma.lead.findMany({
+    where: { businessId: business.id },
+    select: { id: true, phone: true, doNotCall: true },
+  });
+  const requests = await prisma.optOutRequest.findMany({
+    where: { businessId: business.id, status: { in: ["PENDING", "APPLIED"] } },
+    select: { leadId: true },
+  });
+  const suppressedLeadIds = new Set(requests.map((request) => request.leadId));
+  for (const lead of leads) {
+    if (!lead.doNotCall && !suppressedLeadIds.has(lead.id)) continue;
+    await prisma.$transaction(async (tx) => {
+      await preservePhoneSuppression(tx, {
+        businessId: business.id,
+        leadId: lead.id,
+        phone: lead.phone,
+      });
+    });
+  }
+  const recorded = await prisma.call.findMany({
+    where: { businessId: business.id, recordingUrl: { not: null } },
+    select: { id: true },
+  });
+  for (const call of recorded) {
+    await requestRecordingDeletion({
+      businessId: business.id,
+      callId: call.id,
+      actorUserId: input.userId,
+    });
+  }
 
   const outcome = await commitDeletion(
     {
@@ -270,6 +311,50 @@ export async function deleteOwnedBusiness(input: {
     },
   );
 
+  const notice = deletionCompletedEmail(business.owner.name);
+  await deliverEmail({ kind: "workspace-deleted", to: business.owner.email, ...notice });
   if (outcome.accountDeleted) await clearSessionCookie();
   return outcome;
+}
+
+const BILLABLE = [
+  SubscriptionStatus.ACTIVE,
+  SubscriptionStatus.TRIALING,
+  SubscriptionStatus.PAST_DUE,
+  SubscriptionStatus.PENDING,
+];
+
+async function cancelProviderSubscription(subscriptionId: string) {
+  const billing = await import("@/lib/billing/razorpay/subscription");
+  const remote = await billing.fetchRazorpaySubscription(subscriptionId);
+  const status = String((remote as { status?: unknown }).status ?? "").toLowerCase();
+  if (status === "cancelled" || status === "completed" || status === "expired") return;
+  await billing.cancelRazorpaySubscription(subscriptionId, false);
+}
+
+async function stopChargingBeforeDeletion(
+  businessId: string,
+  stopCharging: (subscriptionId: string) => Promise<void>,
+) {
+  const subscriptions = await prisma.subscription.findMany({
+    where: { businessId, status: { in: BILLABLE } },
+    select: { id: true, providerSubscriptionId: true },
+  });
+  for (const subscription of subscriptions) {
+    if (!subscription.providerSubscriptionId) continue;
+    try {
+      await stopCharging(subscription.providerSubscriptionId);
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      const kind = cancellationFailureKind(error);
+      throw new ApiError(
+        kind === "rejected" ? 409 : 503,
+        "Billing could not be confirmed stopped, so the workspace was not deleted.",
+      );
+    }
+    await prisma.subscription.updateMany({
+      where: { id: subscription.id, businessId, status: { in: BILLABLE } },
+      data: { status: SubscriptionStatus.CANCELLED, cancelAtCycleEnd: false },
+    });
+  }
 }

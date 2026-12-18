@@ -20,6 +20,10 @@ export type User = {
   passwordResetExpiresAt: Date | null;
   authProviderId: string | null;
   sessionVersion: number;
+  termsAcceptedVersion: string | null;
+  privacyAcceptedVersion: string | null;
+  legalAcceptedAt: Date | null;
+  marketingConsentAt: Date | null;
   emailVerifiedAt: Date | null;
   emailVerificationTokenHash: string | null;
   emailVerificationExpiresAt: Date | null;
@@ -218,6 +222,10 @@ export type Subscription = {
   paymentEnvironment: string;
   currentPeriodStart: Date | null;
   currentPeriodEnd: Date | null;
+  cancelAtCycleEnd: boolean;
+  cancellationStatus: string | null;
+  cancellationRequestedAt: Date | null;
+  cancellationEffectiveAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 };

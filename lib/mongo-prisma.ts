@@ -178,10 +178,6 @@ const CASCADES: Partial<
     { action: "cascade", model: "appointment", field: "businessId" },
     { action: "cascade", model: "campaign", field: "businessId" },
     { action: "cascade", model: "followUp", field: "businessId" },
-    { action: "cascade", model: "subscription", field: "businessId" },
-    { action: "cascade", model: "billingUsage", field: "businessId" },
-    { action: "cascade", model: "optOutRequest", field: "businessId" },
-    { action: "cascade", model: "phoneSuppression", field: "businessId" },
   ],
   agent: [
     { action: "cascade", model: "call", field: "agentId" },

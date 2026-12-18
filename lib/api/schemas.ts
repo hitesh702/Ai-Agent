@@ -10,8 +10,11 @@ export const registerBodySchema = z.object({
   businessName: z
     .string()
     .trim()
-    .min(2, "Business / institute name must be at least 2 characters")
+    .min(2, "Business name must be at least 2 characters")
     .max(120),
+  acceptTerms: z.boolean().optional(),
+  acceptPrivacy: z.boolean().optional(),
+  marketingConsent: z.boolean().optional(),
 });
 
 export const loginBodySchema = z.object({

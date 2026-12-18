@@ -1,6 +1,6 @@
 
 import mongoose from "mongoose";
-import { databaseNameFromUri, productionStartupDatabaseError } from "@/lib/db/database-name";
+import { databaseNameFromUri, isolatedRuntimeDatabaseError, productionStartupDatabaseError } from "@/lib/db/database-name";
 
 const globalForMongoose = globalThis as typeof globalThis & {
   mongoosePromise?: Promise<typeof mongoose>;
@@ -14,7 +14,13 @@ export async function connectMongoDB() {
     return mongoose;
   }
 
-  if (!process.env.MONGODB_URI) {
+  if (process.env.SMARTCALL_SMOKE === "1") {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("Isolated runtime cannot start in production");
+    }
+    const smokeError = isolatedRuntimeDatabaseError(process.env.MONGODB_URI?.trim() ?? "", "smoke");
+    if (smokeError) throw new Error(smokeError);
+  } else if (!process.env.MONGODB_URI) {
     await import("dotenv/config");
   }
 

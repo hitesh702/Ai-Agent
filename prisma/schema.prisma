@@ -97,6 +97,12 @@ model User {
   passwordResetExpiresAt DateTime?
   /// Bumped on logout and password reset; older session cookies stop working
   sessionVersion Int    @default(0)
+  /// Set only when a published Terms version is explicitly accepted. Drafts are never stored here.
+  termsAcceptedVersion    String?
+  privacyAcceptedVersion  String?
+  legalAcceptedAt         DateTime?
+  /// Optional marketing consent. It is not implied by accepting the Terms or Privacy Policy.
+  marketingConsentAt      DateTime?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -420,6 +426,13 @@ model Subscription {
   paymentEnvironment     String             @default("test")
   currentPeriodStart     DateTime?
   currentPeriodEnd       DateTime?
+  /// True only after this app asks Razorpay to cancel at cycle end.
+  cancelAtCycleEnd          Boolean   @default(false)
+  /// accepted, uncertain, or rejected. Null means no cancellation request.
+  cancellationStatus        String?
+  cancellationRequestedAt   DateTime?
+  /// Paid access continues until this instant when cancellation is at cycle end.
+  cancellationEffectiveAt   DateTime?
   createdAt              DateTime           @default(now())
   updatedAt              DateTime           @updatedAt
 

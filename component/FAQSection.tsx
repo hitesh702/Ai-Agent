@@ -22,7 +22,7 @@ const FAQS = [
   {
     question: "Will I get a transcript after the call?",
     answer:
-      "Yes. Call conversations can be converted into transcripts so your team can review what was discussed with each lead.",
+      "When the call provider returns a transcript, Smartcall stores it for the business to review. A short AI summary is created only when that summary service is configured.",
   },
   {
     question: "Can Smartcall automatically qualify leads?",

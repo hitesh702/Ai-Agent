@@ -47,7 +47,33 @@ export function paymentConfirmationEmail(name: string, plan: string) {
   const safePlan = escapeHtml(plan);
   return page(
     "Smartcall payment confirmed",
-    `Hello ${safe}. A ${safePlan} subscription payment was confirmed. This is not a tax invoice. Razorpay remains the payment record.`,
+    `Hello ${safe}. A ${safePlan} subscription payment was confirmed. This is a payment confirmation, not a GST tax invoice. GST is not added. Razorpay remains the payment record.`,
+  );
+}
+
+export function cancellationAcceptedEmail(name: string, effectiveAt: Date) {
+  const safe = escapeHtml(name.trim() || "there");
+  const when = escapeHtml(effectiveAt.toISOString());
+  return page(
+    "Smartcall cancellation accepted",
+    `Hello ${safe}. The payment provider accepted cancellation at the end of the current paid period. Paid access continues until ${when}. This is not a refund.`,
+  );
+}
+
+export function refundStatusEmail(name: string, status: string) {
+  const safe = escapeHtml(name.trim() || "there");
+  const safeStatus = escapeHtml(status);
+  return page(
+    "Smartcall refund request updated",
+    `Hello ${safe}. Your refund request status is now ${safeStatus}. No processing time is promised.`,
+  );
+}
+
+export function deletionCompletedEmail(name: string) {
+  const safe = escapeHtml(name.trim() || "there");
+  return page(
+    "Smartcall workspace deleted",
+    `Hello ${safe}. The workspace deletion you confirmed has been completed. Suppression and audit records needed to honor opt-outs are kept.`,
   );
 }
 

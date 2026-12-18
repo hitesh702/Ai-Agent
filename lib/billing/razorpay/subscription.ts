@@ -21,6 +21,7 @@ export async function fetchRazorpayPayment(paymentId: string): Promise<{
   currency: string | null;
   orderId: string | null;
   subscriptionId: string | null;
+  amountRefundedPaise: number;
 }> {
   if (!paymentId.trim()) {
     throw new Error("Payment ID is required");
@@ -32,7 +33,9 @@ export async function fetchRazorpayPayment(paymentId: string): Promise<{
     currency?: unknown;
     order_id?: unknown;
     subscription_id?: unknown;
+    amount_refunded?: unknown;
   };
+  const refunded = typeof extra.amount_refunded === "number" ? extra.amount_refunded : Number(extra.amount_refunded);
   return {
     id: typeof extra.id === "string" ? extra.id : paymentId,
     status: String(payment.status ?? ""),
@@ -40,6 +43,7 @@ export async function fetchRazorpayPayment(paymentId: string): Promise<{
     currency: typeof extra.currency === "string" ? extra.currency : null,
     orderId: typeof extra.order_id === "string" ? extra.order_id : null,
     subscriptionId: typeof extra.subscription_id === "string" ? extra.subscription_id : null,
+    amountRefundedPaise: Number.isFinite(refunded) ? refunded : 0,
   };
 }
 

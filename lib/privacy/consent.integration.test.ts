@@ -1159,7 +1159,7 @@ describe("consent and opt-out audits", { concurrency: 1 }, () => {
     }
   });
 
-  it("keeps phone suppression after customer deletion and removes it with the business", async () => {
+  it("keeps phone suppression after customer deletion and after the business is deleted", async () => {
     const { user, business, agent } = await workspace("identity-delete");
     const lead = await leadFor(business.id, true);
     const phone = lead.phone;
@@ -1172,7 +1172,7 @@ describe("consent and opt-out audits", { concurrency: 1 }, () => {
     await assert.rejects(dial(business.id, agent.id, recreated.id, dialed));
     assert.equal(dialed.length, 0);
     await prisma.business.delete({ where: { id: business.id } });
-    assert.equal(await prisma.phoneSuppression.count({ where: { businessId: business.id } }), 0);
+    assert.equal(await prisma.phoneSuppression.count({ where: { businessId: business.id } }), 1);
   });
 
   it("backfills an existing opted-out phone once and writes no raw number", async () => {

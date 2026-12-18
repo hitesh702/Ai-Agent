@@ -55,8 +55,9 @@ export default function IndustriesSection() {
           </h2>
 
           <p>
-            Start with coaching institutes and expand into
-            other conversation-driven businesses.
+            Eligible businesses can open an account. The cards below are
+            example use cases. A specialized playbook is included for
+            coaching institutes, not for every industry.
           </p>
         </div>
 

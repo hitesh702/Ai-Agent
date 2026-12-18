@@ -17,6 +17,9 @@ function getRequiredEnv(name: string): string {
 }
 
 export function getRazorpayClient(): Razorpay {
+  if (process.env.SMARTCALL_SMOKE === "1") {
+    throw new Error("Payment provider calls are disabled for an isolated runtime check.");
+  }
   validateRazorpayKeys();
   const keyId = getRequiredEnv("RAZORPAY_KEY_ID");
   const keySecret = getRequiredEnv("RAZORPAY_KEY_SECRET");
@@ -31,6 +34,9 @@ export function getRazorpayClient(): Razorpay {
 }
 
 export function getRazorpayKeyId(): string {
+  if (process.env.SMARTCALL_SMOKE === "1") {
+    throw new Error("Payment provider calls are disabled for an isolated runtime check.");
+  }
   validateRazorpayKeys();
   return getRequiredEnv("RAZORPAY_KEY_ID");
 }

@@ -199,7 +199,8 @@ describe("product email copy", () => {
     assert.match(welcomeEmail("Asha").subject, /Welcome to Smartcall/);
     assert.match(verificationEmail("Asha", "https://smartcall.in/verify-email?token=abc").text, /24 hours/);
     assert.match(passwordResetEmail("Asha", "https://smartcall.in/reset-password?token=abc").text, /30 minutes/);
-    assert.match(paymentConfirmationEmail("Asha", "Growth").text, /not a tax invoice/);
+    assert.match(paymentConfirmationEmail("Asha", "Growth").text, /not a GST tax invoice/);
+    assert.match(paymentConfirmationEmail("Asha", "Growth").text, /GST is not added/);
     assert.match(subscriptionStatusEmail("Asha", "cancelled").text, /cancelled/);
     const contact = contactInboxEmail({
       name: "Asha",

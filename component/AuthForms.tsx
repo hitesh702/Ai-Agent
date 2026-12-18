@@ -9,10 +9,11 @@ import {
   resetPasswordAction,
   type AuthActionState,
 } from "@/lib/auth/actions";
+import type { RegistrationAcceptanceUi } from "@/lib/legal/publication";
 
 const initialState: AuthActionState = {};
 
-export function RegisterForm() {
+export function RegisterForm({ acceptance }: { acceptance: RegistrationAcceptanceUi }) {
   const [state, formAction, pending] = useActionState(registerAction, initialState);
 
   return (
@@ -30,18 +31,18 @@ export function RegisterForm() {
           name="email"
           type="email"
           required
-          placeholder="you@institute.com"
+          placeholder="you@business.com"
           autoComplete="email"
         />
       </label>
 
       <label>
-        Institute / business name
+        Business name
         <input
           name="businessName"
           type="text"
           required
-          placeholder="ABC Coaching Institute"
+          placeholder="Your business name"
           autoComplete="organization"
         />
       </label>
@@ -57,6 +58,24 @@ export function RegisterForm() {
           autoComplete="new-password"
         />
       </label>
+
+      {acceptance.required ? (
+        <>
+          <label>
+            <input name="acceptTerms" type="checkbox" value="on" /> I accept the Terms
+            version {acceptance.termsVersion}.
+          </label>
+          <label>
+            <input name="acceptPrivacy" type="checkbox" value="on" /> I accept the Privacy
+            Policy version {acceptance.privacyVersion}.
+          </label>
+          <label>
+            <input name="marketingConsent" type="checkbox" value="on" /> Send me optional
+            product updates. This is not required to create an account and is separate from
+            the Terms and Privacy Policy.
+          </label>
+        </>
+      ) : null}
 
       <button type="submit" className="primary-btn auth-submit" disabled={pending}>
         {pending ? "Creating account…" : "Create account"}
@@ -82,7 +101,7 @@ export function LoginForm() {
           name="email"
           type="email"
           required
-          placeholder="you@institute.com"
+          placeholder="you@business.com"
           autoComplete="email"
         />
       </label>
@@ -127,7 +146,7 @@ export function ForgotPasswordForm() {
           name="email"
           type="email"
           required
-          placeholder="you@institute.com"
+          placeholder="you@business.com"
           autoComplete="email"
         />
       </label>

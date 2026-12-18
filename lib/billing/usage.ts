@@ -42,6 +42,10 @@ export type SafeSubscription = {
   currentPeriodStart: Date | null;
   currentPeriodEnd: Date | null;
   createdAt: Date;
+  cancellationStatus: string | null;
+  cancellationEffectiveAt: Date | null;
+  /** True when this workspace can ask Razorpay to stop renewal at period end. */
+  canRequestCancellation: boolean;
 };
 
 // ---------- Session-based functions (use these in routes and pages) ----------
@@ -106,6 +110,13 @@ function toSafeSubscription(subscription: Subscription, now: Date): SafeSubscrip
     currentPeriodStart: subscription.currentPeriodStart,
     currentPeriodEnd: subscription.currentPeriodEnd,
     createdAt: subscription.createdAt,
+    cancellationStatus: subscription.cancellationStatus,
+    cancellationEffectiveAt: subscription.cancellationEffectiveAt,
+    canRequestCancellation: Boolean(
+      subscription.providerSubscriptionId
+      && subscriptionIsEntitled(subscription, now)
+      && subscription.cancellationStatus !== "accepted",
+    ),
   };
 }
 

@@ -7,8 +7,11 @@ import { ApiError } from "@/lib/api/errors";
 import { getDummyPasswordHash, hashPassword, verifyPassword } from "@/lib/auth/password";
 import { clearSessionCookie, getSession, setSessionCookie } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
+import { connectMongoDB } from "@/lib/mongodb";
 import { UserModel } from "@/lib/models/mongoose";
 import { sendNewAccountEmails } from "@/lib/auth/email-verification";
+import { decideLegalAcceptance, legalAcceptanceColumns } from "@/lib/legal/acceptance";
+import type { LegalPublicationState } from "@/lib/legal/publication";
 import { securityLog } from "@/lib/security/log";
 import { consumeRateLimit, enforceRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 
@@ -86,8 +89,17 @@ export async function registerAccount(input: {
   password: string;
   businessName: string;
   ip: string | null;
+  acceptTerms?: boolean;
+  acceptPrivacy?: boolean;
+  marketingConsent?: boolean;
+  /** Tests only. Request bodies cannot select a publication state. */
+  publication?: LegalPublicationState;
 }) {
   const email = input.email.trim().toLowerCase();
+  const acceptance = decideLegalAcceptance(input, input.publication);
+  // Index creation waits for an open connection. Opening it first keeps a cold
+  // process from buffering the first registration until the client gives up.
+  await connectMongoDB();
   await UserModel.init();
   await enforceRegistrationLimits(email, input.ip);
 
@@ -97,12 +109,18 @@ export async function registerAccount(input: {
   }
 
   const passwordHash = await hashPassword(input.password);
+  const acceptedAt = new Date();
   let user;
   let business;
   try {
     ({ user, business } = await prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
-        data: { name: input.name, email, passwordHash },
+        data: {
+          name: input.name,
+          email,
+          passwordHash,
+          ...legalAcceptanceColumns(acceptance, acceptedAt),
+        },
       });
       const business = await tx.business.create({
         data: { ownerId: user.id, name: input.businessName },
