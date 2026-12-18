@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { OwnershipStatement } from "@/component/legal/BusinessIdentity";
 import "./Footer.css";
 
 export default function Footer() {
@@ -42,9 +43,14 @@ export default function Footer() {
             manage follow-ups.
           </p>
 
+          <OwnershipStatement className="footer-ownership" />
+
           <div className="footer-contact">
-            <span>Jaipur, India</span>
-            <span>info@smartcall.in</span>
+            <span>
+              Near Dwarkadhish Temple, Ghanchiwara, Pindwara, Rajasthan –
+              307022, India
+            </span>
+            <a href="mailto:info@smartcall.in">info@smartcall.in</a>
           </div>
         </div>
 
@@ -81,7 +87,7 @@ export default function Footer() {
         <div className="col-2 footer-column">
           <h3>Company</h3>
 
-          <Link href="/contact">About Us</Link>
+          <Link href="/about">About Us</Link>
           <Link href="/contact">Contact us</Link>
           <Link href="/login">Login</Link>
           <Link href="/register">Get Started</Link>

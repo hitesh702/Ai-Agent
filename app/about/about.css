@@ -1,0 +1,159 @@
+.about-page {
+  min-height: 100vh;
+  background: #080b14;
+  color: #f8fafc;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.about-page * {
+  box-sizing: border-box;
+}
+
+.about-nav {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.about-nav-inner,
+.about-article,
+.about-footer {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding-left: 28px;
+  padding-right: 28px;
+}
+
+.about-nav-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 20px;
+  padding-bottom: 20px;
+}
+
+.about-logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: white;
+  font-size: 24px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.about-logo span span {
+  color: #60a5fa;
+}
+
+.about-logo-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: #2563eb;
+}
+
+.about-nav-links {
+  display: flex;
+  gap: 28px;
+}
+
+.about-nav-links a,
+.about-footer a,
+.about-article a {
+  color: #93c5fd;
+  text-decoration: none;
+}
+
+.about-nav-links a {
+  color: #94a3b8;
+  font-size: 14px;
+}
+
+.about-article {
+  max-width: 760px;
+  padding-top: 64px;
+  padding-bottom: 48px;
+}
+
+.about-eyebrow {
+  margin: 0 0 12px;
+  color: #93c5fd;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.about-article h1 {
+  margin: 0 0 16px;
+  font-size: clamp(36px, 5vw, 52px);
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+}
+
+.about-article h2 {
+  margin: 32px 0 10px;
+  font-size: 22px;
+  letter-spacing: -0.03em;
+}
+
+.about-ownership {
+  margin: 0 0 18px;
+  color: #f8fafc;
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+.about-article p {
+  margin: 0 0 14px;
+  color: #cbd5e1;
+  font-size: 16px;
+  line-height: 1.7;
+}
+
+.about-contact {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 12px 18px;
+  border: 1px solid rgba(96, 165, 250, 0.4);
+  border-radius: 9px;
+  font-weight: 700;
+}
+
+.about-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 24px;
+  padding-bottom: 36px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.about-footer p {
+  margin: 0;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.about-footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+
+@media (max-width: 600px) {
+  .about-nav-inner,
+  .about-article,
+  .about-footer {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+
+  .about-nav-links {
+    gap: 14px;
+  }
+
+  .about-nav-links a {
+    font-size: 12px;
+  }
+}

@@ -1,6 +1,11 @@
 
 import Link from "next/link";
 import { ContactForm } from "@/component/contact/ContactForm";
+import {
+  BUSINESS_ADDRESS,
+  BUSINESS_EMAIL,
+  OwnershipStatement,
+} from "@/component/legal/BusinessIdentity";
 import "./contact.css";
 
 const contactOptions = [
@@ -34,11 +39,12 @@ export default function ContactPage() {
         <div className="contact-nav-inner">
           <Link href="/" className="contact-logo">
             <span className="contact-logo-icon">C</span>
-            <span>Call<span>AI</span></span>
+            <span>Smart<span>call</span></span>
           </Link>
 
           <div className="contact-nav-links">
             <Link href="/">Home</Link>
+            <Link href="/about">About</Link>
             <Link href="/support">Support</Link>
             <Link href="/login">Login</Link>
           </div>
@@ -104,8 +110,13 @@ export default function ContactPage() {
           <div className="contact-location">
             <span>⌖</span>
             <div>
-              <strong>Our Location</strong>
-              <p>Jaipur, India</p>
+              <strong>Our location</strong>
+              <p>
+                Devesh Kumar, Proprietor and Grievance Officer. Near
+                Dwarkadhish Temple, Ghanchiwara, Pindwara, Rajasthan – 307022,
+                India. Privacy, billing, and complaints:{" "}
+                <a href="mailto:info@smartcall.in">info@smartcall.in</a>.
+              </p>
             </div>
           </div>
         </div>
@@ -118,6 +129,25 @@ export default function ContactPage() {
           </div>
 
           <ContactForm />
+        </div>
+      </section>
+
+      <section className="contact-legal" aria-labelledby="legal-business-info">
+        <div className="contact-legal-card">
+          <span className="contact-label">BUSINESS</span>
+          <h2 id="legal-business-info">Legal Business Information</h2>
+          <OwnershipStatement />
+          <p>
+            Proprietor: Devesh Kumar. Smartcall is a sole proprietorship.
+            This page does not claim government registration of that
+            proprietorship, GST registration, or approval by a payment
+            provider.
+          </p>
+          <p>Business address: {BUSINESS_ADDRESS}.</p>
+          <p>
+            Email:{" "}
+            <a href={`mailto:${BUSINESS_EMAIL}`}>{BUSINESS_EMAIL}</a>
+          </p>
         </div>
       </section>
 
@@ -136,12 +166,16 @@ export default function ContactPage() {
         <div className="contact-footer-inner">
           <Link href="/" className="contact-logo">
             <span className="contact-logo-icon">C</span>
-            <span>Call<span>AI</span></span>
+            <span>Smart<span>call</span></span>
           </Link>
 
-          <p>© {new Date().getFullYear()} Smartcall. All rights reserved.</p>
+          <div className="contact-footer-copy">
+            <OwnershipStatement className="contact-ownership" />
+            <p>© {new Date().getFullYear()} Smartcall. All rights reserved.</p>
+          </div>
 
           <div>
+            <Link href="/about">About</Link>
             <Link href="/terms">Terms</Link>
             <Link href="/privacy">Privacy</Link>
             <Link href="/refund">Refunds</Link>

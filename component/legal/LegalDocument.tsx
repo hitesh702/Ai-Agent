@@ -1,8 +1,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { OwnershipStatement } from "@/component/legal/BusinessIdentity";
 import "./legal.css";
 
 const LINKS = [
+  { href: "/about", label: "About" },
   { href: "/privacy", label: "Privacy" },
   { href: "/terms", label: "Terms" },
   { href: "/refund", label: "Refunds" },
@@ -42,19 +44,23 @@ export function LegalDocument({
         <p className="legal-lead">{description}</p>
         <p className="legal-draft" role="note">
           Draft for business and legal review. This page describes how the
-          Smartcall application behaves today. It is not a legal opinion, and it
-          has not been approved by a lawyer. Text in brackets is missing
-          information that the business must confirm before this page is
-          treated as a published policy.
+          Smartcall application behaves today and the commitments the owner
+          intends to make. It is not a legal opinion, and it has not been
+          approved by a lawyer. It is not a published policy until legal
+          review is complete, the commitments are operationally supported, an
+          effective date is approved, and the owner authorizes publication.
         </p>
         <p className="legal-updated">
-          Draft revised: 18 December 2026. This is not an effective date.
-          Effective date: <span className="legal-placeholder">[EFFECTIVE_DATE]</span>.
+          Draft revised: 18 December 2026. This revision date is not an
+          effective date. The effective date is pending approval and has not
+          been set.
         </p>
         {children}
       </article>
 
       <footer className="legal-footer">
+        <OwnershipStatement className="legal-ownership" />
+        <div className="legal-footer-bar">
         <p>© {new Date().getFullYear()} Smartcall. All rights reserved.</p>
         <nav aria-label="Legal">
           {LINKS.map((link) => (
@@ -63,6 +69,7 @@ export function LegalDocument({
             </Link>
           ))}
         </nav>
+        </div>
       </footer>
     </main>
   );

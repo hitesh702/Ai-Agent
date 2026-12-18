@@ -1,6 +1,7 @@
 
 import Link from "next/link";
 import localFont from "next/font/local";
+import { OwnershipStatement } from "@/component/legal/BusinessIdentity";
 import "./support.css";
 
 const poppins = localFont({
@@ -74,7 +75,7 @@ const faqs = [
   {
     question: "How do I make a privacy or grievance request?",
     answer:
-      "Email info@smartcall.in. The Privacy Policy is still a draft. The grievance officer's name and role are not published yet.",
+      "Email info@smartcall.in. The Grievance Officer is Devesh Kumar, Proprietor and Grievance Officer. The same address covers privacy, billing, unwanted calling, cancellation, and service complaints. Smartcall aims to acknowledge a complaint within 24 hours and to resolve it within 15 days, or sooner when a statute requires it. There is no automated complaint tracker. The policies are still drafts.",
   },
 ];
 
@@ -89,7 +90,7 @@ export default function SupportPage() {
     <Link href="/" className="support-logo">
       <span className="support-logo-icon">C</span>
       <span>
-        Call<span className="support-blue">AI</span>
+        Smart<span className="support-blue">call</span>
       </span>
     </Link>
 
@@ -111,7 +112,7 @@ export default function SupportPage() {
         <div className="support-hero-content">
           <div className="support-eyebrow">
             <span className="support-status-dot" />
-            CALLAI HELP CENTER
+            SMARTCALL HELP CENTER
           </div>
 
           <h1>
@@ -144,7 +145,7 @@ export default function SupportPage() {
         <div className="support-hero-decoration">
           <span>AI</span>
           <div className="support-decoration-line" />
-          <span>24/7</span>
+          <span>Email</span>
         </div>
       </section>
 
@@ -217,8 +218,12 @@ export default function SupportPage() {
           <h2>Let&apos;s solve it together.</h2>
 
           <p>
-            Our support team is ready to hear from you.
-            Send us your question and tell us how we can help.
+            Email <a href="mailto:info@smartcall.in">info@smartcall.in</a> for
+            support, privacy, billing, unwanted calling, cancellation, and
+            service complaints. Devesh Kumar is the
+            Proprietor and Grievance Officer. The business address is Near
+            Dwarkadhish Temple, Ghanchiwara, Pindwara, Rajasthan – 307022,
+            India. The policies linked below are still drafts.
           </p>
 
           <a
@@ -234,14 +239,18 @@ export default function SupportPage() {
         <div className="support-footer-inner">
           <Link href="/" className="support-logo">
             <span className="support-logo-icon">C</span>
-            <span>Call<span className="support-blue">AI</span></span>
+            <span>Smart<span className="support-blue">call</span></span>
           </Link>
 
-          <p>
-            © {new Date().getFullYear()} Smartcall. All rights reserved.
-          </p>
+          <div className="support-footer-copy">
+            <OwnershipStatement className="support-ownership" />
+            <p>
+              © {new Date().getFullYear()} Smartcall. All rights reserved.
+            </p>
+          </div>
 
           <div className="support-footer-links">
+            <Link href="/about">About</Link>
             <Link href="/terms">Terms</Link>
             <Link href="/privacy">Privacy</Link>
             <Link href="/refund">Refunds</Link>
