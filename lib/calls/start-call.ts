@@ -52,6 +52,9 @@ export async function startOutboundCallForBusiness(input: {
   sourceFollowUpId?: string;
   campaignLeadId?: string;
 }, options?: { provider?: TelephonyProvider; minuteHoldMs?: number; now?: Date }) {
+  if (process.env.SMARTCALL_SMOKE === "1" && !options?.provider) {
+    throw new ApiError(503, "Telephony is disabled for an isolated runtime check.");
+  }
   const provider = options?.provider ?? getTelephonyProvider();
   if (!provider.isConfigured()) {
     throw new ApiError(

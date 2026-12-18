@@ -5,7 +5,7 @@
  */
 import { configuredOpsMonitoringSecret } from "@/lib/security/monitoring-secret";
 import { validateRazorpayKeys } from "@/lib/billing/razorpay/environment";
-import { databaseNameFromUri, productionStartupDatabaseError } from "@/lib/db/database-name";
+import { databaseNameFromUri, isolatedRuntimeDatabaseError, productionStartupDatabaseError } from "@/lib/db/database-name";
 import { productionEmailConfigurationError } from "@/lib/email/provider";
 import { productionTelegramConfigurationError } from "@/lib/ops/telegram";
 
@@ -18,6 +18,16 @@ function requireSecret(name: string, minLength: number) {
 
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  if (process.env.SMARTCALL_SMOKE === "1" || process.env.SMARTCALL_WORKER === "1") {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("Isolated runtime cannot start in production");
+    }
+    const isolatedError = isolatedRuntimeDatabaseError(
+      process.env.MONGODB_URI?.trim() ?? "",
+      process.env.SMARTCALL_SMOKE === "1" ? "smoke" : "worker",
+    );
+    if (isolatedError) throw new Error(isolatedError);
+  }
   if (process.env.NODE_ENV !== "production") return;
   if (process.env.NEXT_PHASE === "phase-production-build") return;
 

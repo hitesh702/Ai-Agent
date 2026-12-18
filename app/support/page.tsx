@@ -71,6 +71,11 @@ const faqs = [
     answer:
       "Yes. Visit our contact page to enquire about a Smartcall product demonstration.",
   },
+  {
+    question: "How do I make a privacy or grievance request?",
+    answer:
+      "Email info@smartcall.in. The Privacy Policy is still a draft. The grievance officer's name and role are not published yet.",
+  },
 ];
 
 export default function SupportPage() {

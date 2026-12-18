@@ -16,54 +16,64 @@ export default function TermsPage() {
     >
       <LegalSection title="The service">
         <p>
-          Smartcall lets a signed-in business upload leads, configure an AI
-          voice agent, and place outbound calls through Vapi. The agent can
-          qualify a lead, store a transcript and summary, and schedule a
-          follow-up. The service does not provide a human calling team.
-          Browser voice tests inside the dashboard are not outbound phone
-          calls.
+          Smartcall is a business-to-business subscription for AI voice
+          calling at https://smartcall.in. It is operated by Devesh Kumar.
+          The proposed business structure is a sole proprietorship. This page
+          does not say that a proprietorship registration or company
+          incorporation has been completed.
         </p>
         <p>
-          The operator&apos;s legal name is{" "}
-          <span className="legal-placeholder">[LEGAL_ENTITY_NAME]</span>.
+          An eligible business can upload leads, configure an AI voice agent,
+          and place outbound calls through Vapi. The agent can qualify a
+          lead, store a transcript, and schedule a follow-up when those
+          features are available on the plan. A specialized conversation
+          playbook is included for coaching institutes. Other industries use
+          the general assistant and the knowledge the business supplies.
+          Smartcall does not include a separate playbook for every industry.
+          The service does not provide a human calling team. Browser voice
+          tests inside the dashboard are not outbound phone calls.
         </p>
       </LegalSection>
 
       <LegalSection title="Accounts">
         <p>
-          Registration requires an email and a password. The account owner
-          is responsible for keeping the password private, for the business
-          workspace created under that account, and for the accuracy of lead
-          data they import. One signed-in session works with the business
-          attached to that login.
+          Registration requires a name, an email, a password, and a business
+          name. The account owner is responsible for keeping the password
+          private, for the business workspace created under that account, and
+          for the accuracy of lead data they import. One signed-in session
+          works with the business attached to that login. Creating an account
+          while this page is a draft does not record acceptance of a finalized
+          Terms or Privacy Policy.
         </p>
       </LegalSection>
 
       <LegalSection title="Plans and usage limits">
         <p>
-          Checkout offers two monthly plans, charged in INR through Razorpay:
+          Checkout offers two monthly plans, charged in INR through Razorpay.
+          GST is not added. The proprietor is not GST registered, and
+          Smartcall does not issue a GST tax invoice. The prices and limits
+          are:
         </p>
         <ul>
-          <li>Starter: ₹599 per month, 50 voice minutes, 100 new leads, and 1 AI agent.</li>
-          <li>Growth: ₹1,999 per month, 200 voice minutes, 500 new leads, and 3 AI agents.</li>
+          <li>Starter: ₹599 per month, 50 calling minutes, 100 leads, and 1 AI agent.</li>
+          <li>Growth: ₹1,999 per month, 200 calling minutes, 500 leads, and 3 AI agents.</li>
+          <li>Business: custom pricing, and it is not sold through checkout.</li>
         </ul>
         <p>
-          The Business plan is custom and is not sold through checkout. The
-          homepage pricing cards and the billing page use the amounts above.
-        </p>
-        <p>
-          A new subscription is created for 12 billing cycles. Calling and
-          lead limits apply only while the subscription is active or trialing
-          and the stored period has not ended. Minutes are the total call
-          duration in seconds for that period, divided by 60 and rounded up.
-          Two 30-second calls count as one minute. Unused minutes are not a
-          separate balance and are not moved into the next period by the
-          application. When the included minutes or leads are used up, further
-          use of that limit is refused.
+          A new Starter or Growth subscription is created for 12 billing
+          cycles. Calling and lead limits apply only while the subscription
+          is active or trialing and the stored period has not ended. Minutes
+          are the total call duration in seconds for that period, divided by
+          60 and rounded up. Two 30-second calls count as one minute. Unused
+          minutes are not a separate balance and are not moved into the next
+          period. When the included minutes or leads are used up, further use
+          of that limit is refused. Razorpay live mode is not enabled, so
+          this draft does not say that a live charge is currently being
+          captured.
         </p>
       </LegalSection>
 
-      <LegalSection title="AI calling">
+      <LegalSection title="AI calling and its limits">
         <p>
           The business chooses whom to call and what the agent is allowed to
           say, within the checks below. The business is responsible for the
@@ -72,9 +82,15 @@ export default function TermsPage() {
           for the business. The default line is: &quot;This call is with an AI
           assistant, not a human representative.&quot;
         </p>
+        <p>
+          Spoken replies and any written summary can be incomplete or wrong.
+          The business should review outcomes before relying on them. The
+          assistant is not a lawyer, a doctor, or a financial adviser, and it
+          does not provide those services.
+        </p>
       </LegalSection>
 
-      <LegalSection title="Consent and lawful calling">
+      <LegalSection title="Consent, opt-out, and lawful calling">
         <p>
           An outbound call, including a manual call, a campaign call, and a
           follow-up, is placed only when the lead has a recorded consent
@@ -85,15 +101,30 @@ export default function TermsPage() {
           does not grant consent by itself and does not decide whether a
           particular call is legal.
         </p>
+        <p>
+          Telecom and messaging rules that apply to the business can be
+          stricter than these product checks, including a shorter calling
+          window, a registration, or a consent requirement. Smartcall does
+          not register the business with a telecom authority and does not
+          claim that a call placed through the service is approved.
+        </p>
       </LegalSection>
 
       <LegalSection title="Calling hours">
         <p>
-          Outbound calls are allowed from 09:00 through 20:59 India Standard
-          Time. A call is not placed at 21:00 or later, or before 09:00. A
-          business can set a shorter window. It cannot widen the hours past
-          09:00 AM to 09:00 PM IST. Calls outside the window are deferred or
-          refused rather than dialed.
+          For Indian numbers, outbound calls are allowed from 09:00 inclusive
+          until 21:00 exclusive, Asia/Kolkata. A call is not placed at 21:00
+          or later, or before 09:00. A business can set a shorter window. It
+          cannot widen the window past that limit. Calls outside the window
+          are deferred or refused rather than dialed.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Recording">
+        <p>
+          Recording stays off in the outbound request. The application does
+          not speak a recording disclosure while recording is off. A provider
+          setting outside this application can still record a call.
         </p>
       </LegalSection>
 
@@ -104,30 +135,31 @@ export default function TermsPage() {
           <li>call a number marked do-not-call, or ignore an opt-out;</li>
           <li>call outside the hours above;</li>
           <li>mislead the recipient about who is calling or whether the caller is human;</li>
-          <li>harass, threaten, or send unlawful content;</li>
+          <li>send spam, or use the service for fraud, harassment, threats, or unlawful content;</li>
           <li>upload data the business has no right to use;</li>
           <li>resell the service or interfere with the application, accounts, or providers.</li>
         </ul>
       </LegalSection>
 
-      <LegalSection title="Suspension and termination">
+      <LegalSection title="Suspension, availability, and providers">
         <p>
-          The dashboard does not include a button that cancels an active paid
-          subscription. Access ends when the stored period ends, or when
-          Razorpay reports the subscription as cancelled, completed, or
-          halted. A halted subscription is treated as past due and cannot
-          place calls. An operator may also disable calling for a business.
-          There is no self-serve account deletion page.
+          The billing page can ask Razorpay to cancel an active paid
+          subscription at the end of the current period. Access continues
+          until that period ends, or until Razorpay reports the subscription
+          as cancelled, completed, or halted. A halted subscription is treated
+          as past due and cannot place calls. An operator may also disable
+          calling for a business. The workspace owner can delete that
+          workspace from Settings after confirming their password and the
+          business name.
         </p>
-      </LegalSection>
-
-      <LegalSection title="Availability and limits">
         <p>
           Calls depend on Vapi, the phone network, and a working database.
-          The application does not promise uninterrupted service, a
-          particular connection rate, or that every transcript will be
-          complete. Recording stays off in the outbound request. A provider
-          setting outside this application can still record a call.
+          Email depends on Resend. Payments depend on Razorpay. Hosting
+          depends on Render and storage depends on MongoDB Atlas. The
+          application does not promise uninterrupted service, a particular
+          connection rate, or that every transcript or summary will be
+          complete. Exotel and Meta WhatsApp are not active production
+          integrations.
         </p>
       </LegalSection>
 
@@ -139,9 +171,7 @@ export default function TermsPage() {
           <span className="legal-placeholder">[GOVERNING_LAW]</span>. The
           forum for a dispute is{" "}
           <span className="legal-placeholder">[DISPUTE_FORUM]</span>. Before
-          using either, write to the contact on the Support page and to{" "}
-          <span className="legal-placeholder">[PRIVACY_CONTACT_EMAIL]</span>{" "}
-          once that address is confirmed.
+          using either, write to info@smartcall.in.
         </p>
       </LegalSection>
     </LegalDocument>

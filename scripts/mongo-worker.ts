@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { after, describe, it } from "node:test";
 import mongoose from "mongoose";
+import { isolatedRuntimeDatabaseError } from "../lib/db/database-name";
 import { authorizeWorker, validateRequest, verifyConnection, type Worker } from "../lib/testing/isolated-mongo";
 
 if (!process.send || !process.connected) throw new Error("Launcher IPC required");
@@ -12,6 +13,8 @@ process.on("disconnect", () => process.exit(1));
 describe("disposable MongoDB", async () => {
   const [{ owner, file }] = await once(process, "message") as [{ owner: Worker; file: string }];
   const { uri, name } = validateRequest(owner, process.env.MONGODB_URI, process.env.TEST_MONGODB_URI);
+  const isolatedError = isolatedRuntimeDatabaseError(uri, "worker");
+  if (isolatedError) throw new Error(isolatedError);
   // Block outbound HTTP, SDK, SMTP and fetch sockets, including redirects.
   const ports = new Set([owner.port]);
   const connect = Socket.prototype.connect;

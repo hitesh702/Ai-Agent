@@ -165,7 +165,11 @@ function requestFor(raw: string, eventId: string, headerSignature = signature(ra
 }
 
 async function post(store: ReturnType<typeof memory>, raw: string, eventId: string, headerSignature?: string) {
-  return handleRazorpayWebhook(requestFor(raw, eventId, headerSignature), store.db);
+  return handleRazorpayWebhook(requestFor(raw, eventId, headerSignature), store.db, {
+    reconcileRefund: async (paymentId) => {
+      if (!paymentId) throw new Error("Refund webhook is missing the payment id");
+    },
+  });
 }
 
 describe("Razorpay activation", () => {
@@ -339,6 +343,33 @@ describe("Razorpay activation", () => {
     assert.equal(renewed.status, 200);
     assert.equal(store.row.currentPeriodStart?.toISOString(), "2025-11-01T00:00:00.000Z");
     assert.equal(store.row.currentPeriodEnd?.toISOString(), "2025-12-01T00:00:00.000Z");
+  });
+
+  it("releases a refund event claim when reconciliation fails so the retry can persist it", async () => {
+    process.env.RAZORPAY_WEBHOOK_SECRET = secret;
+    process.env.RAZORPAY_STARTER_PLAN_ID = planId;
+    const store = memory(SubscriptionStatus.ACTIVE);
+    store.row.currentPeriodStart = new Date("2025-10-01T00:00:00.000Z");
+    store.row.currentPeriodEnd = new Date("2025-11-01T00:00:00.000Z");
+    const raw = body({ event: "payment.refunded", paymentStatus: "refunded" });
+    let attempts = 0;
+    const failed = await handleRazorpayWebhook(requestFor(raw, "evt-refund-retry"), store.db, {
+      reconcileRefund: async () => {
+        attempts += 1;
+        throw new Error("database unavailable");
+      },
+    });
+    assert.equal(failed.status, 500);
+    assert.equal(store.row.status, SubscriptionStatus.ACTIVE);
+    const retried = await handleRazorpayWebhook(requestFor(raw, "evt-refund-retry"), store.db, {
+      reconcileRefund: async (paymentId) => {
+        attempts += 1;
+        assert.equal(paymentId, "pay_unit");
+      },
+    });
+    assert.equal(retried.status, 200);
+    assert.equal(attempts, 2);
+    assert.equal(store.row.status, SubscriptionStatus.CANCELLED);
   });
 
   it("does not treat the checkout window as activation", () => {

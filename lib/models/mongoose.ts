@@ -54,6 +54,10 @@ passwordResetExpiresAt: {
   default: null,
 },
     sessionVersion: { type: Number, default: 0 },
+    termsAcceptedVersion: { type: String, default: null },
+    privacyAcceptedVersion: { type: String, default: null },
+    legalAcceptedAt: { type: Date, default: null },
+    marketingConsentAt: { type: Date, default: null },
     emailVerifiedAt: { type: Date, default: null },
     emailVerificationTokenHash: { type: String, default: null },
     emailVerificationExpiresAt: { type: Date, default: null },
@@ -293,6 +297,10 @@ const subscriptionSchema = documentSchema(
     paymentEnvironment: { type: String, default: "test" },
     currentPeriodStart: { type: Date, default: null },
     currentPeriodEnd: { type: Date, default: null },
+    cancelAtCycleEnd: { type: Boolean, default: false },
+    cancellationStatus: { type: String, default: null },
+    cancellationRequestedAt: { type: Date, default: null },
+    cancellationEffectiveAt: { type: Date, default: null },
   },
   { collection: "subscriptions", timestamps: true },
 );
@@ -446,6 +454,43 @@ export const PrivacyAuditEventModel = model<PrivacyAuditEvent>("PrivacyAuditEven
 export const OptOutRequestModel = model<OptOutRequest>("OptOutRequest", optOutRequestSchema);
 export const PhoneSuppressionModel = model<PhoneSuppression>("PhoneSuppression", phoneSuppressionSchema);
 export const RecordingDeletionModel = model<RecordingDeletion>("RecordingDeletion", recordingDeletionSchema);
+
+const refundRequestSchema = documentSchema(
+  {
+    _id: stringId(),
+    businessId: { type: String, required: true },
+    actorUserId: { type: String, required: true },
+    providerPaymentId: { type: String, required: true },
+    providerSubscriptionId: { type: String, default: null },
+    reason: { type: String, required: true },
+    status: { type: String, required: true },
+    amountPaise: { type: Number, required: true },
+    currency: { type: String, required: true },
+    providerRefundId: { type: String, default: null },
+    updatedAt: { type: Date, required: true },
+  },
+  { collection: "refund_requests", timestamps: { createdAt: true, updatedAt: false } },
+);
+refundRequestSchema.index(
+  { businessId: 1, providerPaymentId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { status: { $in: ["PENDING", "APPROVED", "PROCESSING"] } },
+    name: "refund_one_open_payment",
+  },
+);
+export const RefundRequestModel = model<{
+  businessId: string;
+  actorUserId: string;
+  providerPaymentId: string;
+  providerSubscriptionId: string | null;
+  reason: string;
+  status: string;
+  amountPaise: number;
+  currency: string;
+  providerRefundId: string | null;
+  updatedAt: Date;
+}>("RefundRequest", refundRequestSchema);
 
 type MongoModel = mongoose.Model<Record<string, unknown>>;
 

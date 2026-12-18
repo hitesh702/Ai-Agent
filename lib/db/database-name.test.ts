@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { MODEL_MAP } from "@/lib/models/mongoose";
-import { databaseNameFromUri, PRODUCTION_DATABASE_NAME, productionDatabaseRefusal, productionStartupDatabaseError } from "./database-name";
+import { databaseNameFromUri, isolatedRuntimeDatabaseError, PRODUCTION_DATABASE_NAME, productionDatabaseRefusal, productionStartupDatabaseError } from "./database-name";
 
 describe("production database names", () => {
   it("rejects the local, test, and build names without connecting", () => {
@@ -36,6 +36,18 @@ describe("production database names", () => {
     for (const name of ["callai", "latest", "smartcall", "callai_production", "callai_ci_unused"]) {
       assert.ok(productionStartupDatabaseError(name), name);
     }
+  });
+
+  it("refuses production and remote databases for isolated runs", () => {
+    const worker = "mongodb://127.0.0.1:27018/smartcall_test_0123456789abcdef01234567_w1?replicaSet=rs_0123456789abcdef01234567&directConnection=true";
+    const smoke = "mongodb://127.0.0.1:27018/smartcall_runtime_0123456789abcdef01234567?directConnection=true";
+    assert.equal(isolatedRuntimeDatabaseError(worker, "worker"), null);
+    assert.equal(isolatedRuntimeDatabaseError(smoke, "smoke"), null);
+    assert.match(isolatedRuntimeDatabaseError("mongodb+srv://cluster.example.net/smartcall_production", "smoke") ?? "", /remote/);
+    assert.match(isolatedRuntimeDatabaseError("mongodb://cluster.example.net/smartcall_runtime_0123456789abcdef01234567", "smoke") ?? "", /remote/);
+    assert.match(isolatedRuntimeDatabaseError("mongodb://127.0.0.1:27018/smartcall_production", "smoke") ?? "", /production/);
+    assert.match(isolatedRuntimeDatabaseError("mongodb://127.0.0.1:27018/callai", "worker") ?? "", /production/);
+    assert.match(isolatedRuntimeDatabaseError(worker, "smoke") ?? "", /database name/);
   });
 
   it("names the application collections without connecting", () => {

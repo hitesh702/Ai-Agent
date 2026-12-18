@@ -7,6 +7,7 @@ import { basename, join } from "node:path";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import mongoose from "mongoose";
+import { isolatedRuntimeDatabaseError } from "../lib/db/database-name";
 import { configuration, validateServer, verifyProcess } from "../lib/testing/isolated-mongo";
 import files from "./mongo-tests.json";
 
@@ -91,6 +92,8 @@ async function main() {
       if (!listenerOwned()) throw new Error("Lost mongod ownership");
       const assignment = { ...owner, worker: index + 1 };
       const { uri } = configuration(assignment);
+      const isolatedError = isolatedRuntimeDatabaseError(uri, "worker");
+      if (isolatedError) throw new Error(isolatedError);
       child = fork("scripts/mongo-worker.ts", [], {
         execArgv: ["--import", "tsx", "--test", "--experimental-test-isolation=none", "--test-force-exit"], timeout: 300000,
         env: { ...env, NEXT_TELEMETRY_DISABLED: "1", NODE_ENV: file.startsWith("tests/security/") ? "development" : "test", SMARTCALL_WORKER: "1", AUTH_SECRET: run + run,

@@ -3,7 +3,7 @@ import "@/lib/testing/require-launcher";
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 import { createRequire } from "node:module";
-import { CallStatus } from "@prisma/client";
+import { CallStatus, SubscriptionStatus } from "@prisma/client";
 import mongoose from "mongoose";
 import { ApiError } from "@/lib/api/errors";
 import { hashPassword } from "@/lib/auth/password";
@@ -465,5 +465,114 @@ describe("privacy deletion audits", { concurrency: 1 }, () => {
     }
     assert.equal((await prisma.call.findUniqueOrThrow({ where: { id: call.id } })).summary, "keep-summary");
     assert.equal((await prisma.callResult.findFirstOrThrow({ where: { callId: call.id } })).summary, "keep-result");
+  });
+
+  it("stops provider billing before deletion and keeps suppression, refunds, and other tenants", async () => {
+    const user = await owner("delete-safe");
+    const business = await workspace(user.id, `Delete ${suffix}`);
+    const other = await workspace(user.id, `Other ${suffix}`);
+    const agent = await prisma.agent.create({ data: { businessId: business.id, name: "agent" } });
+    const otherAgent = await prisma.agent.create({ data: { businessId: other.id, name: "other agent" } });
+    const personal = await customer(business.id, 21);
+    await prisma.lead.update({ where: { id: personal.lead.id }, data: { doNotCall: true } });
+    const otherLead = await customer(other.id, 22);
+    const campaign = await prisma.campaign.create({
+      data: { businessId: business.id, agentId: agent.id, name: "running", leads: { create: [{ leadId: personal.lead.id }] } },
+    });
+    const followUp = await prisma.followUp.create({
+      data: { businessId: business.id, leadId: personal.lead.id, scheduledAt: new Date() },
+    });
+    const otherCampaign = await prisma.campaign.create({
+      data: { businessId: other.id, agentId: otherAgent.id, name: "other" },
+    });
+    const subscription = await prisma.subscription.create({
+      data: {
+        businessId: business.id,
+        plan: "STARTER",
+        status: SubscriptionStatus.ACTIVE,
+        providerSubscriptionId: `sub_del_${suffix}`,
+        paymentEnvironment: "test",
+        currentPeriodEnd: new Date("2027-02-01T00:00:00.000Z"),
+      },
+    });
+    const call = await prisma.call.create({
+      data: {
+        businessId: business.id,
+        leadId: personal.lead.id,
+        agentId: agent.id,
+        providerCallId: `vapi-del-${suffix}`,
+        status: CallStatus.ENDED,
+      },
+    });
+    await prisma.recordingDeletion.create({
+      data: {
+        businessId: business.id,
+        callId: call.id,
+        providerCallId: `vapi-del-${suffix}`,
+        status: "UNCERTAIN",
+        attempts: 1,
+        nextAttemptAt: new Date(),
+        requestedAt: new Date(),
+      },
+    });
+    const { RefundRequestModel } = await import("@/lib/models/mongoose");
+    const refund = await RefundRequestModel.create({
+      _id: `refund-del-${suffix}`,
+      businessId: business.id,
+      actorUserId: user.id,
+      providerPaymentId: `pay_del_${suffix}`,
+      providerSubscriptionId: `sub_del_${suffix}`,
+      reason: "duplicate",
+      status: "PROCESSING",
+      amountPaise: 1000,
+      currency: "INR",
+      providerRefundId: null,
+      updatedAt: new Date(),
+    });
+    const timeout = new Error("timed out");
+    timeout.name = "TimeoutError";
+    await assert.rejects(
+      () => deleteOwnedBusiness({
+        businessId: business.id,
+        userId: user.id,
+        password,
+        confirmName: business.name,
+        stopCharging: async () => {
+          throw timeout;
+        },
+      }),
+      (error: unknown) => error instanceof ApiError && error.status === 503,
+    );
+    assert.equal(await prisma.business.count({ where: { id: business.id } }), 1);
+    assert.equal(await prisma.campaign.count({ where: { id: campaign.id } }), 1);
+
+    let stops = 0;
+    const removed = await deleteOwnedBusiness({
+      businessId: business.id,
+      userId: user.id,
+      password,
+      confirmName: business.name,
+      stopCharging: async (subscriptionId) => {
+        stops += 1;
+        assert.equal(subscriptionId, `sub_del_${suffix}`);
+      },
+    });
+    assert.equal(removed.deletedBusiness, true);
+    assert.equal(removed.accountDeleted, false);
+    assert.equal(stops, 1);
+    assert.equal(await prisma.business.count({ where: { id: business.id } }), 0);
+    assert.equal(await prisma.business.count({ where: { id: other.id } }), 1);
+    assert.equal(await prisma.lead.count({ where: { id: otherLead.lead.id } }), 1);
+    assert.equal(await prisma.campaign.count({ where: { id: campaign.id } }), 0);
+    assert.equal(await prisma.followUp.count({ where: { id: followUp.id } }), 0);
+    assert.equal(await prisma.campaign.count({ where: { id: otherCampaign.id } }), 1);
+    assert.equal(
+      (await prisma.subscription.findUnique({ where: { id: subscription.id } }))?.status,
+      SubscriptionStatus.CANCELLED,
+    );
+    assert.ok(await prisma.phoneSuppression.count({ where: { businessId: business.id } }) >= 1);
+    assert.ok(await prisma.recordingDeletion.count({ where: { callId: call.id } }) >= 1);
+    assert.equal((await RefundRequestModel.findById(refund._id).lean())?.status, "PROCESSING");
+    assert.ok(named(await auditRows(business.id), "DATA_DELETED").length >= 1);
   });
 });

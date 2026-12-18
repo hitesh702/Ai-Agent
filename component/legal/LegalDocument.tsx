@@ -25,9 +25,9 @@ export function LegalDocument({
       <nav className="legal-nav">
         <div className="legal-nav-inner">
           <Link href="/" className="legal-logo">
-            <span className="legal-logo-icon">C</span>
+            <span className="legal-logo-icon">S</span>
             <span>
-              Call<span>AI</span>
+              Smart<span>call</span>
             </span>
           </Link>
           <Link href="/" className="legal-home">
@@ -47,7 +47,10 @@ export function LegalDocument({
           information that the business must confirm before this page is
           treated as a published policy.
         </p>
-        <p className="legal-updated">Last updated: 13 December 2026</p>
+        <p className="legal-updated">
+          Draft revised: 18 December 2026. This is not an effective date.
+          Effective date: <span className="legal-placeholder">[EFFECTIVE_DATE]</span>.
+        </p>
         {children}
       </article>
 

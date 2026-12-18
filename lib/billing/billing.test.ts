@@ -169,6 +169,9 @@ describe("billing", () => {
       currentPeriodStart: new Date("2026-09-15T00:00:00Z"),
       currentPeriodEnd: new Date("2026-10-15T00:00:00Z"),
       createdAt: NOW,
+      cancellationStatus: null,
+      cancellationEffectiveAt: null,
+      canRequestCancellation: false,
     };
     const period = resolveBillingPeriod(active, "Asia/Kolkata", NOW);
     assert.equal(period.periodStart, active.currentPeriodStart);

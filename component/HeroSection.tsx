@@ -48,8 +48,8 @@ export default function HeroSection() {
           </div>
 
           <p className="hero-footnote">
-            Built for coaching institutes, clinics, real estate,
-            dealerships and modern businesses.
+            Available to eligible businesses. The specialized assistant
+            playbook included today is for coaching institutes.
           </p>
         </div>
 

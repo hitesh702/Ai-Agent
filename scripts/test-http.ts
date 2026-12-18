@@ -13,6 +13,11 @@ export async function startTestHttp(directory: string, allowPort: (port: number)
   }
   symlinkSync(resolve("node_modules"), join(dir, "node_modules"), "dir");
   process.chdir(dir);
+  if (process.env.SMARTCALL_WORKER === "1") {
+    const { isolatedRuntimeDatabaseError } = await import("../lib/db/database-name");
+    const isolatedError = isolatedRuntimeDatabaseError(process.env.MONGODB_URI ?? "", "worker");
+    if (isolatedError) throw new Error(isolatedError);
+  }
   const server = createServer();
   server.listen(0, "127.0.0.1");
   await once(server, "listening");

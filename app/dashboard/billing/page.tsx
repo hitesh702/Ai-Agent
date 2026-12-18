@@ -1,5 +1,7 @@
 import Link from "next/link";
 import SubscriptionButton from "@/component/billing/SubscriptionButton"
+import { CancelSubscriptionForm, RefundRequestForm } from "@/component/billing/BillingAdminForms";
+import { listRefundRequests } from "@/lib/billing/refunds";
 import {
   featureLabel,
   formatPlanLimit,
@@ -55,6 +57,7 @@ export default async function BillingPage() {
 
 const usage = await getUsageForBusiness(business.id);
 const subscription = usage.subscription;
+const refunds = await listRefundRequests(business.id);
   const lastDay = new Date(usage.periodEnd.getTime() - 1);
 
   return (
@@ -104,6 +107,46 @@ const subscription = usage.subscription;
           <a href="#growth-plan" className="billing-subscribe-btn">Upgrade to Growth</a>
         </section>
       ) : null}
+
+      {subscription?.canRequestCancellation && subscription.cancellationStatus !== "uncertain" ? (
+        <section className="dash-panel">
+          <h2>Cancellation</h2>
+          <CancelSubscriptionForm effectiveAt={null} />
+        </section>
+      ) : null}
+      {subscription?.cancellationStatus === "accepted" && subscription.cancellationEffectiveAt ? (
+        <section className="dash-panel">
+          <h2>Cancellation</h2>
+          <p>
+            Cancellation is accepted. Paid access continues until{" "}
+            {formatDate(subscription.cancellationEffectiveAt, business.timezone)}.
+            Renewal after that time is not extended by a later charge.
+          </p>
+        </section>
+      ) : null}
+      {subscription?.cancellationStatus === "uncertain" ? (
+        <section className="dash-panel">
+          <h2>Cancellation</h2>
+          <p>The last cancellation attempt was not confirmed by the provider. Submit it again to check.</p>
+          <CancelSubscriptionForm effectiveAt={null} />
+        </section>
+      ) : null}
+
+      <section className="dash-panel">
+        <h2>Refund review</h2>
+        <RefundRequestForm />
+        {refunds.length ? (
+          <ul>
+            {refunds.map((refund) => (
+              <li key={refund.id}>
+                {refund.reason.replaceAll("_", " ")} · ₹{(refund.amountPaise / 100).toLocaleString("en-IN")} · {refund.status.toLowerCase()}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>No refund requests yet.</p>
+        )}
+      </section>
 
       <h2 className="billing-section-title">Plans</h2>
       <div className="billing-plans">

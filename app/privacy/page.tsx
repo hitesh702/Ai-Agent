@@ -12,40 +12,68 @@ export default function PrivacyPage() {
     <LegalDocument
       eyebrow="PRIVACY"
       title="Privacy Policy"
-      description="This draft explains what the Smartcall application stores and which providers process a call or a payment."
+      description="This draft explains what the Smartcall application stores and which providers process a call, an email, or a payment."
     >
+      <LegalSection title="Who operates Smartcall">
+        <p>
+          Smartcall is a business-to-business subscription service for AI
+          voice calling, published at https://smartcall.in. It is operated by
+          Devesh Kumar. The proposed business structure is a sole
+          proprietorship. This page does not say that a proprietorship
+          registration, company incorporation, or GST registration has been
+          completed. No GSTIN, CIN, LLPIN, or other registration number is
+          shown because none has been supplied.
+        </p>
+        <p>
+          The business address supplied for this draft is Near Dwarkadhish
+          Temple, Ghanchiwara, Pindwara, Rajasthan, India. The PIN code is{" "}
+          <span className="legal-placeholder">[PIN_CODE]</span>.
+        </p>
+        <p>
+          Support, privacy, and grievance requests go to info@smartcall.in.
+          The name and role of a grievance officer are{" "}
+          <span className="legal-placeholder">[GRIEVANCE_OFFICER_NAME]</span>{" "}
+          and{" "}
+          <span className="legal-placeholder">[GRIEVANCE_OFFICER_ROLE]</span>.
+          Publishing the email address does not by itself appoint that
+          officer.
+        </p>
+      </LegalSection>
+
       <LegalSection title="Who this notice is for">
         <p>
-          Smartcall is used by a business to place AI voice calls to that
-          business&apos;s leads. The signed-in user is responsible for the
-          lead and call information they upload. The legal name, registered
-          office, and privacy contact of the operator are{" "}
-          <span className="legal-placeholder">[LEGAL_ENTITY_NAME]</span>,{" "}
-          <span className="legal-placeholder">[REGISTERED_OFFICE_ADDRESS]</span>,
-          and{" "}
-          <span className="legal-placeholder">[PRIVACY_CONTACT_EMAIL]</span>.
-          The public inbox shown on Support and Contact is info@smartcall.in.
-          That address is not, by itself, confirmation of a grievance officer
-          or of a registered company.
+          The customer is a business that uses Smartcall to place AI voice
+          calls to its own leads. The signed-in user is responsible for the
+          lead and call information they upload. The business customer must
+          have a lawful basis to collect and use that information, including
+          any consent the call or message requires. Smartcall does not grant
+          that consent and does not decide which privacy or telecom law
+          applies to a particular business or lead.
         </p>
       </LegalSection>
 
       <LegalSection title="Account and business information">
         <p>When someone registers, the application stores:</p>
         <ul>
-          <li>the account email and a hashed password;</li>
+          <li>the person&apos;s name, the account email, and a hashed password;</li>
           <li>a session cookie used to keep the user signed in;</li>
-          <li>the business name, time zone, and calling window saved for that workspace.</li>
+          <li>
+            the business name, and any description, phone, website, address,
+            time zone, and calling window saved for that workspace.
+          </li>
         </ul>
         <p>
-          A user can reset a password by email. The reset message is sent
-          through the SMTP server configured for the deployment. The
-          application does not name a specific email company in this notice
-          because that server is chosen in configuration.
+          A user can reset a password by email and can be asked to confirm
+          the account email. Those messages are sent through Resend. The
+          application can be configured to use SMTP instead. SMTP is not the
+          production email path described by this notice. While the Terms and
+          Privacy Policy remain drafts, registration does not store acceptance
+          of them. Optional marketing consent is stored only when a finalized
+          policy is accepted and the user separately opts in.
         </p>
       </LegalSection>
 
-      <LegalSection title="Customer and lead contact information">
+      <LegalSection title="Customer and lead information">
         <p>
           A business can add leads by hand or by CSV. A lead record can
           include a name, phone number, notes, consent status, consent
@@ -54,26 +82,42 @@ export default function PrivacyPage() {
           marked do-not-call, or whose consent is missing, denied, or
           withdrawn, is not called.
         </p>
+        <p>
+          Phone suppression records and opt-out requests are kept so a later
+          call is not placed to a number that has been blocked. Those records
+          are not removed by the ordinary retention job.
+        </p>
       </LegalSection>
 
-      <LegalSection title="AI voice calls and Vapi">
+      <LegalSection title="Calls, transcripts, and summaries">
         <p>
           Outbound phone calls are placed through Vapi. Vapi receives the
           destination number, the assistant instructions, and the opening
           disclosure the application is configured to speak. The default
           spoken disclosure says the caller is an AI assistant, not a human
           representative. Call audio is processed by Vapi so the assistant
-          can talk and return a transcript and call result.
+          can talk and return a transcript, duration, and call result.
         </p>
-      </LegalSection>
-
-      <LegalSection title="Transcripts and call metadata">
         <p>
           The application stores call status, timestamps, duration in
           seconds, the lead and campaign the call belongs to, and the
-          transcript when Vapi returns one. Duration is used to count plan
-          minutes. A repeated update for the same call does not add that
-          call&apos;s minutes a second time.
+          transcript when Vapi returns one. When an OpenAI API key is
+          configured, the transcript may be sent to OpenAI to produce a short
+          summary. If that key is absent, the transcript is stored without
+          that summary. Duration is used to count plan minutes. A repeated
+          update for the same call does not add that call&apos;s minutes a
+          second time.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Campaigns and appointments">
+        <p>
+          When a business uses them, the application stores campaign names,
+          campaign status, which leads belong to a campaign, and appointment
+          time and status. Growth includes campaigns, follow-ups, and
+          appointments. Starter does not. Follow-up jobs and campaign dialing
+          run only when an external scheduler calls them. This notice does
+          not say those jobs are running in production.
         </p>
       </LegalSection>
 
@@ -91,64 +135,106 @@ export default function PrivacyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection title="Storage, retention, and deletion">
+      <LegalSection title="Subscription and payment information">
         <p>
-          Account, lead, call, and billing records are stored in the
-          application database. The code includes default retention periods
-          of 365 days for leads, call metadata, and transcripts, and 90 days
-          for recordings and application logs. Those defaults are not a legal
-          retention period, and this repository does not run a scheduled job
-          that applies them.
-        </p>
-        <p>
-          There is no self-serve control to delete an account or a business.
-          A deletion request can be sent to the privacy contact once that
-          address is confirmed. Whether the request is completed, and how
-          long that takes, is{" "}
-          <span className="legal-placeholder">[DELETION_PROCESS]</span>.
+          Razorpay is the payment processor for Starter and Growth checkout.
+          Smartcall stores the plan, subscription status, provider
+          subscription id, and billing period. It does not store the full
+          card number. The proprietor is not GST registered. GST is not added
+          to the plan price, and Smartcall does not issue a GST tax invoice.
+          A payment confirmation email is a receipt of the provider event,
+          not a GST tax invoice. Razorpay live mode is not enabled, so this
+          draft does not say that a live charge is currently being captured.
         </p>
       </LegalSection>
 
-      <LegalSection title="Payments and other providers">
+      <LegalSection title="Storage, retention, and logs">
+        <p>
+          Account, lead, call, appointment, campaign, and billing records are
+          stored in MongoDB Atlas for the production deployment hosted on
+          Render. The code includes application defaults of 365 days for
+          leads, call metadata, and transcripts, and 90 days for recordings
+          and application logs. Those defaults are not a legal retention
+          commitment. The retention job does not delete anything unless{" "}
+          <code>RETENTION_JOB_ENABLED</code> is exactly true and an external
+          scheduler calls it. That switch is off. The periods the owner is
+          willing to commit to are{" "}
+          <span className="legal-placeholder">[RETENTION_COMMITMENT]</span>.
+        </p>
+        <p>
+          Security and operational logs are written so the operator can
+          diagnose failures. The application is written to redact passwords,
+          tokens, phone numbers, transcripts, and email addresses from those
+          logs. This notice does not claim that every log line has been
+          independently audited.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Access, correction, deletion, and opt-out">
+        <p>
+          A business user can review and update lead consent in the
+          dashboard. The workspace owner can delete that workspace from
+          Settings after entering the current password, typing the business
+          name, and checking a confirmation box. The deletion removes that
+          workspace only. Recordings are submitted for provider deletion.
+          Do-not-call suppressions, opt-out requests, and privacy audit
+          records are kept. A person whose number is called, or a user who
+          wants access or correction, can also write to info@smartcall.in.
+        </p>
+        <p>
+          The proposed handling of that request is: the operator checks that
+          the requester controls the account email or the phone number before
+          changing or deleting data; consent evidence, do-not-call flags,
+          phone suppression records, and privacy audit records are kept so
+          the opt-out can still be enforced; records that a law requires to
+          be kept are not deleted. The exact identity check is{" "}
+          <span className="legal-placeholder">[IDENTITY_VERIFICATION]</span>.
+          The response time is{" "}
+          <span className="legal-placeholder">[DELETION_RESPONSE_TIME]</span>.
+          This draft does not promise a number of days.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Service providers">
+        <p>Active for the production deployment described by this draft:</p>
         <ul>
-          <li>
-            Razorpay collects the subscription payment in Razorpay Checkout.
-            Smartcall stores the plan, subscription status, provider
-            subscription id, and billing period. It does not store the full
-            card number.
-          </li>
+          <li>Render hosts the application.</li>
+          <li>MongoDB Atlas stores the application database.</li>
+          <li>Resend sends account, password-reset, and support email.</li>
           <li>
             Vapi places the call and can return the transcript, duration, and
             call result.
           </li>
           <li>
-            The configured SMTP server sends password-reset and other
-            account email.
+            Razorpay hosts checkout. Live mode is not enabled.
           </li>
         </ul>
-      </LegalSection>
-
-      <LegalSection title="Security and access">
+        <p>Used only when that feature is switched on:</p>
+        <ul>
+          <li>
+            OpenAI receives a transcript to write a summary only when an API
+            key is configured.
+          </li>
+          <li>
+            Telegram receives operational alerts for the operator when alerts
+            are enabled. Those alerts are not messages to customers or leads
+            and are not marketing.
+          </li>
+        </ul>
+        <p>Not active production integrations:</p>
+        <ul>
+          <li>Exotel is not used to place calls.</li>
+          <li>
+            Meta WhatsApp is not an active production integration. A sending
+            function exists in the code and does not run unless it is
+            separately enabled. If it is enabled later, a message still
+            requires WhatsApp consent and is not sent when the lead is marked
+            do-not-call or opted out.
+          </li>
+        </ul>
         <p>
-          Passwords are hashed. The session cookie is HTTP-only. Dashboard
-          and API routes for a business require the signed-in owner of that
-          business. Provider webhooks are checked with their configured
-          secrets. This notice does not claim a certification, an independent
-          audit, or encryption at rest beyond what the database host
-          provides.
-        </p>
-      </LegalSection>
-
-      <LegalSection title="Privacy requests">
-        <p>
-          A business user can review and update lead consent in the
-          dashboard. A person whose number is called, or a user who wants
-          access, correction, or deletion, can write to{" "}
-          <span className="legal-placeholder">[PRIVACY_CONTACT_EMAIL]</span>.
-          The name of any grievance officer required by law is{" "}
-          <span className="legal-placeholder">[GRIEVANCE_OFFICER_NAME]</span>.
-          The application does not decide which privacy law applies to a
-          particular business or lead.
+          This notice does not claim a certification, an independent audit, or
+          a regulatory approval.
         </p>
       </LegalSection>
     </LegalDocument>

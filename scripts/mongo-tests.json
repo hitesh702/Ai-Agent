@@ -9,6 +9,8 @@
   "lib/campaigns/queue.test.ts",
   "lib/dashboard/metrics.test.ts",
   "lib/db/transactions.integration.test.ts",
+  "lib/legal/acceptance.integration.test.ts",
+  "lib/billing/admin.integration.test.ts",
   "lib/email/smtp-config.test.ts",
   "lib/email/resend-delivery.integration.test.ts",
   "lib/followups/engine.test.ts",

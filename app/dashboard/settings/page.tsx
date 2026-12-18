@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BusinessForm } from "@/component/BusinessForm";
+import { DeleteBusinessForm } from "@/component/privacy/DeleteBusinessForm";
 import { getCurrentWorkspace } from "@/lib/workspace";
 import "../../auth.css";
 import "../calls.css";
@@ -26,6 +27,11 @@ export default async function SettingsPage() {
       <section className="dash-panel" style={{ marginTop: 16 }}>
         <h2>Business profile</h2>
         <BusinessForm mode="edit" business={business} />
+      </section>
+
+      <section className="dash-panel" style={{ marginTop: 16 }}>
+        <h2>Delete workspace</h2>
+        <DeleteBusinessForm businessName={business.name} />
       </section>
 
       <section className="dash-panel" style={{ marginTop: 16 }}>
